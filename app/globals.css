@@ -1,0 +1,864 @@
+/* Cada cor tem um único papel. Todas passam de 4,5:1 sobre o vidro, em
+   qualquer um dos céus; ao mexer num céu, confira o contraste de novo. */
+:root {
+  --fundo: #0c1322;
+  --linha: rgb(255 255 255 / 0.16);
+  --texto: #f1f4f9;
+  --suave: #c0c8d6;
+  --azul: #7cc0ff; /* agora e compromissos */
+  --laranja: #ffb68f; /* feriados */
+  --lilas: #dfa9f2; /* jogo do Grêmio */
+  --verde: #8ddb95; /* alta e ao vivo */
+  --vermelho: #ffa0a4; /* queda */
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Tamanho de tudo
+
+   O painel sempre ocupa exatamente a tela. Cada arranjo foi desenhado para uma
+   área em rem (largura x altura), e o rem é o maior valor com que essa área
+   cabe na tela. Todas as medidas abaixo são em rem, então letra, espaço e bloco
+   crescem e encolhem juntos, do celular à TV.
+
+   Abaixo de 11px o texto deixa de ser legível, então ele para de encolher ali e
+   são os blocos que se compactam (container queries, no fim de cada seção).
+--------------------------------------------------------------------------- */
+
+:root {
+  --minimo: 11px;
+}
+
+/* Em pé: celular, tablet e monitor vertical. 2 colunas. */
+html {
+  font-size: max(
+    var(--minimo),
+    min(100vw / 56, 100dvh / 80),
+    min(12.5px, 100vw / 35.5, 100dvh / 60)
+  );
+}
+.painel {
+  display: grid;
+  height: 100dvh;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  grid-template:
+    "hoje       hoje" minmax(0, 10fr)
+    "clima      cotacoes" minmax(0, 14.5fr)
+    "agenda     calendario" minmax(0, 25fr)
+    "gremio     nba" minmax(0, 25fr)
+    "rodape     rodape" auto
+    / minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* Quase quadrada: tablet deitado, janela dividida. 3 colunas. */
+@media (min-aspect-ratio: 21/20) {
+  html {
+    font-size: max(var(--minimo), min(100vw / 80, 100dvh / 60));
+  }
+  .painel {
+    grid-template:
+      "hoje     hoje       clima" minmax(0, 15fr)
+      "agenda   calendario gremio" minmax(0, 24fr)
+      "cotacoes nba        nba" minmax(0, 16fr)
+      "rodape   rodape     rodape" auto
+      / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* Larga: notebook, monitor, TV e celular deitado. 4 colunas. */
+@media (min-aspect-ratio: 9/5), (min-aspect-ratio: 3/2) and (max-height: 480px) {
+  html {
+    font-size: max(var(--minimo), min(100vw / 106, 100dvh / 49));
+  }
+  .painel {
+    grid-template:
+      "hoje   hoje       clima  cotacoes" minmax(0, 16fr)
+      "agenda calendario gremio nba" minmax(0, 28fr)
+      "rodape rodape     rodape rodape" auto
+      / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.hoje { grid-area: hoje; }
+.clima { grid-area: clima; }
+.agenda { grid-area: agenda; }
+.calendario { grid-area: calendario; }
+.gremio { grid-area: gremio; }
+.cotacoes { grid-area: cotacoes; }
+.nba { grid-area: nba; }
+footer { grid-area: rodape; }
+
+/* ------------------------------------------------------------------- Céu
+   O vidro só aparece se houver cor atrás dele. As cores acompanham a hora. */
+
+.ceu {
+  --alto: #0a1022;
+  --baixo: #141c3d;
+  --luz: #31418f;
+  --brilho: #1c5a78;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 84% 12%, var(--luz) 0 14vmax, transparent 40vmax),
+    radial-gradient(circle at 12% 88%, var(--brilho) 0 10vmax, transparent 42vmax),
+    radial-gradient(circle at 46% 48%, var(--luz) 0 2vmax, transparent 26vmax),
+    linear-gradient(to bottom, var(--alto), var(--baixo));
+}
+.ceu[data-periodo="manha"] {
+  --alto: #0d2440;
+  --baixo: #1c3c56;
+  --luz: #a8694f;
+  --brilho: #1b6780;
+}
+.ceu[data-periodo="tarde"] {
+  --alto: #0b2145;
+  --baixo: #12395c;
+  --luz: #2a6fbd;
+  --brilho: #176f78;
+}
+.ceu[data-periodo="entardecer"] {
+  --alto: #1a1638;
+  --baixo: #3a1f3f;
+  --luz: #b3553c;
+  --brilho: #7a3268;
+}
+
+/* ------------------------------------------------------------------ Base */
+
+html {
+  background: var(--fundo);
+}
+body {
+  color: var(--texto);
+  font: 400 1rem/1.5 "JetBrains Mono Variable", ui-monospace, monospace;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+ul {
+  list-style: none;
+}
+a {
+  color: inherit;
+}
+abbr {
+  text-decoration: none;
+}
+:focus-visible {
+  outline: 2px solid var(--azul);
+  outline-offset: 2px;
+}
+
+.bloco {
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 1.25rem;
+  border-radius: 1rem;
+  background: linear-gradient(
+      160deg,
+      rgb(255 255 255 / 0.08),
+      rgb(255 255 255 / 0.01) 60%
+    )
+    rgb(8 13 26 / 0.56);
+  /* Bordas por sombra interna: border tiraria espaço do conteúdo */
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.12),
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    0 0.5rem 1.5rem rgb(0 0 0 / 0.22);
+  backdrop-filter: blur(1.6rem) saturate(1.5);
+}
+/* Quem pede menos transparência no sistema recebe blocos sólidos */
+@media (prefers-reduced-transparency: reduce) {
+  .bloco {
+    background: #1a2233;
+    backdrop-filter: none;
+  }
+}
+.bloco h2 {
+  flex: none;
+  margin-bottom: 0.7rem;
+  overflow: hidden;
+  font-size: 1rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.num {
+  text-align: right;
+  white-space: nowrap;
+}
+.suave {
+  color: var(--suave);
+}
+.aviso {
+  color: var(--laranja);
+  overflow-y: auto;
+}
+.detalhe {
+  display: block;
+  font-size: max(0.86rem, var(--minimo));
+}
+.passou {
+  opacity: 0.75;
+}
+.ao-vivo {
+  color: var(--verde);
+}
+.curto {
+  display: none;
+}
+
+/* Lista longa rola por dentro do bloco e esmaece onde há mais itens */
+.lista {
+  --acima: 0rem;
+  --abaixo: 0rem;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--acima),
+    #000 calc(100% - var(--abaixo)),
+    transparent
+  );
+}
+.lista[data-acima] {
+  --acima: 1.6rem;
+}
+.lista[data-abaixo] {
+  --abaixo: 1.6rem;
+}
+
+footer {
+  overflow: hidden;
+  font-size: max(0.8rem, var(--minimo));
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* Telas pequenas: menos margem, mais conteúdo */
+@media (max-width: 600px), (max-height: 480px) {
+  .painel {
+    gap: 6px;
+    padding: 6px;
+  }
+  .bloco {
+    padding: 0.7rem 0.75rem;
+  }
+  .bloco h2 {
+    margin-bottom: 0.3rem;
+  }
+}
+/* No celular em pé, relógio e clima ficam com o mínimo e o resto vai para
+   agenda, calendário e jogos */
+@media (max-width: 600px) and (max-aspect-ratio: 21/20) {
+  .painel {
+    grid-template-rows: 7.1rem 9rem minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+}
+
+/* ------------------------------------------------------------------ Hoje */
+
+.hoje {
+  justify-content: space-between;
+}
+.relogio {
+  display: flex;
+  align-items: last baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.hora {
+  flex: none;
+  font-size: clamp(2.6rem, min(17cqw, 50cqh), 14rem);
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.segundos {
+  margin-left: 0.4em;
+  color: var(--suave);
+  font-size: max(0.26em, var(--minimo));
+  letter-spacing: 0;
+}
+h1 {
+  font-size: 1.15rem;
+  font-weight: 400;
+  line-height: 1.3;
+  text-align: right;
+  text-wrap: balance;
+}
+.trilho {
+  position: relative;
+  height: 2rem;
+  background: rgb(0 0 0 / 0.32);
+  border-radius: 0.5rem;
+}
+.passado {
+  height: 100%;
+  background: rgb(255 255 255 / 0.14);
+  border-radius: 0.5rem 0 0 0.5rem;
+}
+/* Faixas separadas: um jogo não esconde o compromisso do mesmo horário */
+.marca {
+  position: absolute;
+  height: 34%;
+  border-radius: 0.15rem;
+}
+.marca.compromisso {
+  top: 13%;
+  background: var(--azul);
+}
+.marca.jogo {
+  bottom: 13%;
+  background: var(--lilas);
+}
+.agora {
+  position: absolute;
+  top: -0.3rem;
+  bottom: -0.3rem;
+  width: max(2px, 0.13rem);
+  background: var(--texto);
+  transform: translateX(-50%);
+}
+.horas {
+  position: relative;
+  height: 1.2em;
+  margin-top: 0.5rem;
+  color: var(--suave);
+  font-size: max(0.86rem, var(--minimo));
+  line-height: 1.2;
+}
+.horas span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.horas span:first-child {
+  transform: none;
+}
+.horas span:last-child {
+  transform: translateX(-100%);
+}
+
+@container (max-height: 9rem) {
+  h1 {
+    font-size: 1rem;
+  }
+  .trilho {
+    height: 1rem;
+  }
+  .horas {
+    margin-top: 0.3rem;
+  }
+}
+
+/* ----------------------------------------------------------------- Clima */
+
+.clima-agora {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  margin-bottom: 0.3rem;
+  line-height: 1.35;
+}
+.temperatura {
+  font-size: 3.4rem;
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+.resumo {
+  white-space: nowrap;
+}
+.previsao {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-evenly;
+  min-height: 0;
+  margin-top: 0.4rem;
+  padding-top: 0.3rem;
+  line-height: 1.35;
+  border-top: 1px solid var(--linha);
+}
+.previsao li {
+  display: grid;
+  grid-template-columns: 4ch minmax(0, 1fr) 4ch 8ch;
+  gap: 0.7rem;
+}
+.previsao .descricao {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Baixo ou estreito: a previsão vira uma linha só, "sex 29°" */
+@container (max-height: 12.4rem) or (max-width: 20rem) {
+  .clima-agora {
+    gap: 0.8rem;
+    margin-bottom: 0.2rem;
+    line-height: 1.25;
+  }
+  .temperatura {
+    font-size: 2.5rem;
+  }
+  .resumo {
+    line-height: 1.3;
+  }
+  .so-amplo,
+  .previsao .descricao,
+  .previsao .chuva,
+  .previsao .minima {
+    display: none;
+  }
+  .previsao {
+    flex: none;
+    flex-direction: row;
+    justify-content: space-between;
+    margin-top: 0.3rem;
+    padding-top: 0.3rem;
+  }
+  .previsao li {
+    display: flex;
+    gap: 1ch;
+  }
+}
+@container (max-height: 8.2rem) {
+  .temperatura {
+    font-size: 2rem;
+  }
+  .clima-agora .suave {
+    display: none;
+  }
+  .clima-agora br {
+    display: none;
+  }
+  .previsao {
+    margin-top: 0.1rem;
+    padding-top: 0.1rem;
+  }
+}
+
+/* Celulares muito estreitos: dois dias, depois nenhum */
+@container (max-width: 13rem) {
+  .previsao li:nth-child(3) {
+    display: none;
+  }
+}
+@container (max-width: 11.8rem) {
+  .resumo {
+    white-space: normal;
+  }
+  .previsao {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- Agenda */
+
+.compromissos li {
+  display: grid;
+  grid-template-columns: 8ch minmax(0, 1fr);
+  gap: 0.7rem;
+  padding-bottom: 0.7rem;
+  overflow-wrap: anywhere;
+}
+.compromissos .acontecendo {
+  color: var(--azul);
+}
+@container (max-width: 20rem) {
+  .compromissos li {
+    grid-template-columns: 5ch minmax(0, 1fr);
+    padding-bottom: 0.4rem;
+    line-height: 1.3;
+  }
+}
+
+/* ------------------------------------------------------------ Calendário */
+
+.cabecalho {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: 1.5rem;
+  margin-bottom: 0.6rem;
+}
+.cabecalho h2 {
+  margin-bottom: 0;
+}
+.navegacao {
+  display: flex;
+  flex: none;
+}
+.navegacao button {
+  min-width: max(2rem, 24px);
+  height: max(2rem, 24px);
+  padding: 0 0.4rem;
+  background: none;
+  border: 0;
+  border-radius: 0.3rem;
+  color: var(--suave);
+  font: inherit;
+  cursor: pointer;
+}
+.navegacao button:hover:not(:disabled) {
+  background: var(--linha);
+  color: var(--texto);
+}
+.navegacao button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.mes {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: auto;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 1px;
+  min-height: 0;
+  line-height: 1;
+}
+.mes > * {
+  display: grid;
+  place-items: center;
+}
+.semana {
+  padding-bottom: 0.3rem;
+  color: var(--suave);
+  font-size: max(0.86rem, var(--minimo));
+}
+.dia {
+  border-radius: 0.6rem;
+}
+.feriado {
+  color: var(--laranja);
+  font-weight: 700;
+}
+.dia[aria-current] {
+  place-self: center;
+  width: min(100%, 2.8rem);
+  height: min(100%, 2.2rem);
+  background: var(--azul);
+  color: var(--fundo);
+  font-weight: 700;
+}
+.feriados {
+  flex: none;
+  max-height: 44%;
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  overflow-y: auto;
+  border-top: 1px solid var(--linha);
+  scrollbar-width: none;
+}
+
+@container (max-width: 20rem) {
+  .cabecalho .longo {
+    display: none;
+  }
+  .cabecalho .curto {
+    display: inline;
+  }
+}
+/* Sem altura para a lista: no mês atual fica só o próximo feriado */
+@container (max-height: 19rem) {
+  .cabecalho {
+    margin-bottom: 0.3rem;
+  }
+  .semana {
+    padding-bottom: 0.1rem;
+  }
+  .feriados {
+    margin-top: 0.2rem;
+    padding-top: 0.2rem;
+    line-height: 1.2;
+  }
+  .feriados.mes-atual:has(.proximo) ul {
+    display: none;
+  }
+  .feriados li {
+    display: inline;
+  }
+  .feriados li + li::before {
+    content: ", ";
+  }
+}
+
+@container (max-width: 11.8rem) {
+  .semana {
+    letter-spacing: -0.1em;
+  }
+  .navegacao button {
+    padding: 0;
+  }
+}
+@container (max-height: 11.5rem) {
+  .feriados {
+    display: none;
+  }
+}
+
+/* -------------------------------------------------------------- Cotações */
+
+.moedas {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.moedas div {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto 7ch;
+  gap: 0.8rem;
+  align-items: center;
+  min-height: 0;
+}
+.moedas div + div {
+  border-top: 1px solid var(--linha);
+}
+.moedas dd:nth-of-type(1) {
+  font-size: 1.3rem;
+}
+.alta {
+  color: var(--verde);
+}
+.queda {
+  color: var(--vermelho);
+}
+@container (max-width: 20rem) {
+  .moedas div {
+    grid-template-columns: minmax(0, 1fr) auto 6ch;
+    gap: 0.5rem;
+  }
+  .moedas dd:nth-of-type(1) {
+    font-size: 1rem;
+  }
+}
+@container (max-width: 14.5rem) {
+  .moedas .longo {
+    display: none;
+  }
+  .moedas .curto {
+    display: inline;
+  }
+}
+
+/* ---------------------------------------------------------------- Grêmio */
+
+.time {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.time .nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.time img,
+.sem-escudo {
+  flex: none;
+  width: 1.4em;
+  height: 1.4em;
+  object-fit: contain;
+}
+.placar {
+  margin-left: auto;
+  font-weight: 700;
+}
+.destaque {
+  display: grid;
+  flex: none;
+  gap: 0.35rem;
+  padding-left: 0.9rem;
+  border-left: max(2px, 0.14rem) solid var(--lilas);
+}
+.destaque + .destaque {
+  margin-top: 0.8rem;
+}
+.destaque .time {
+  font-size: 1.25rem;
+}
+.onde,
+.confronto,
+.ultimo {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Mostra só os próximos jogos que cabem inteiros: o que não cabe quebra
+   para uma segunda coluna, fora do recorte. */
+.seguintes {
+  display: flex;
+  flex: 1;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  min-height: 0;
+  margin-top: 0.8rem;
+  padding-top: 0.5rem;
+  overflow: clip;
+  border-top: 1px solid var(--linha);
+}
+.seguintes li {
+  display: grid;
+  grid-template:
+    "data confronto"
+    ".    detalhe"
+    / 9ch minmax(0, 1fr);
+  gap: 0 0.8rem;
+  width: 100%;
+  padding-bottom: 0.5rem;
+}
+.seguintes .confronto {
+  grid-area: confronto;
+}
+.seguintes .detalhe {
+  grid-area: detalhe;
+}
+.ultimo {
+  flex: none;
+  padding-top: 0.4rem;
+}
+
+@container (max-width: 20rem) or (max-height: 15rem) {
+  .destaque {
+    gap: 0.1rem;
+    padding-left: 0.6rem;
+    line-height: 1.35;
+  }
+  .destaque .time {
+    font-size: 1rem;
+  }
+  .seguintes {
+    margin-top: 0.4rem;
+    padding-top: 0.3rem;
+    line-height: 1.3;
+  }
+  .seguintes li {
+    gap: 0 0.6rem;
+    padding-bottom: 0.25rem;
+  }
+}
+/* Estreito: data e competição numa linha, o confronto na outra */
+@container (max-width: 20rem) {
+  .seguintes li {
+    grid-template:
+      "data      detalhe"
+      "confronto confronto"
+      / 9ch minmax(0, 1fr);
+  }
+  .seguintes .detalhe {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .estadio,
+  .ultimo .longo {
+    display: none;
+  }
+  .ultimo .curto {
+    display: inline;
+  }
+}
+@container (max-height: 11rem) or (max-width: 13rem) {
+  .ultimo {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------- NBA */
+
+.rodada {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(1.6rem, 2.6rem);
+  gap: 0 2.5rem;
+}
+.rodada li {
+  display: grid;
+  grid-template-columns: 8ch minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.8rem;
+  align-items: center;
+  white-space: nowrap;
+}
+
+/* Duas colunas com nome inteiro */
+@container (min-width: 50rem) {
+  .rodada {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Largura média em pouca altura: duas colunas com sigla */
+@container (min-width: 32rem) and (max-width: 49.99rem) and (max-height: 18rem) {
+  .rodada {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rodada .longo {
+    display: none;
+  }
+  .rodada .curto {
+    display: inline;
+  }
+}
+@container (max-width: 30rem) {
+  .rodada .longo {
+    display: none;
+  }
+  .rodada .curto {
+    display: inline;
+  }
+}
+@container (max-width: 20rem) {
+  .rodada {
+    grid-auto-rows: minmax(1.4rem, 2rem);
+  }
+  .rodada li {
+    gap: 0.5rem;
+  }
+  .rodada .time {
+    gap: 0.35rem;
+  }
+}
+/* Com placar, escudo e sigla não cabem juntos */
+@container (max-width: 17rem) {
+  .rodada img,
+  .rodada .sem-escudo {
+    display: none;
+  }
+  .rodada li {
+    gap: 0.45rem;
+  }
+  .rodada .time {
+    gap: 0.2rem;
+  }
+}
+/* Mais estreito ainda: ao vivo mostra só o período */
+@container (max-width: 13rem) {
+  .rodada .cronometro {
+    display: none;
+  }
+  .rodada li {
+    grid-template-columns: 6ch minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.3rem;
+  }
+}
