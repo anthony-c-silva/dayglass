@@ -1,20 +1,25 @@
 "use client";
 
-import Image from "next/image";
-import { Suspense, use, useRef, useState, useTransition } from "react";
+import { Suspense, useEffect, useRef, useState, useTransition } from "react";
 import { sair, salvarCidade, salvarTime } from "@/app/acoes";
 import type { OpcaoTime } from "@/lib/espn";
-import { simples } from "@/lib/estados";
 import type { Cidade, OrigemCidade, TimeEscolhido } from "@/lib/preferencias";
-import { ID_CONFIGURACOES } from "./AbrirConfiguracoes";
+import { EVENTO_VISTA, ID_CONFIGURACOES, type Vista } from "./AbrirConfiguracoes";
 import { BuscaCidade } from "./BuscaCidade";
+import { BuscaTime, Escudo } from "./BuscaTime";
 
 const nomeCompleto = (c: Cidade) => (c.uf ? `${c.nome}, ${c.uf}` : c.nome);
 
 const ORIGEM: Record<OrigemCidade, string> = {
   escolhida: "",
-  internet: "Estimada pela sua internet. Se não for a sua, corrija aqui.",
-  padrao: "Cidade padrão. Escolha a sua.",
+  internet: "Estimada pela sua internet",
+  padrao: "Cidade padrão",
+};
+
+const TITULO: Record<Vista, string> = {
+  inicio: "Configurações",
+  cidade: "Sua cidade",
+  time: "Time do coração",
 };
 
 const duasCasas = (n: number) => Math.round(n * 100) / 100;
@@ -54,66 +59,35 @@ async function localizar(): Promise<Cidade> {
 
 function motivo(erro: unknown) {
   if (erro instanceof GeolocationPositionError && erro.code === 1) {
-    return "O navegador não liberou a sua localização. Pesquise a cidade abaixo.";
+    return "O navegador não liberou a sua localização. Pesquise a cidade acima.";
   }
-  return "Não deu para achar a sua localização. Pesquise a cidade abaixo.";
+  return "Não deu para achar a sua localização. Pesquise a cidade acima.";
 }
 
-function ListaTimes({
-  times,
-  atual,
-  ocupado,
-  aoEscolher,
+function Linha({
+  rotulo,
+  valor,
+  nota,
+  icone,
+  children,
 }: {
-  times: Promise<OpcaoTime[]>;
-  atual: TimeEscolhido | undefined;
-  ocupado: boolean;
-  aoEscolher: (t: TimeEscolhido) => void;
+  rotulo: string;
+  valor: string;
+  nota?: string;
+  icone?: React.ReactNode;
+  children: React.ReactNode;
 }) {
-  const todos = use(times);
-  const [busca, setBusca] = useState("");
-  const filtrados = todos.filter((t) => simples(t.nome).includes(simples(busca)));
-
-  if (todos.length === 0) {
-    return <p className="aviso">A lista de times não respondeu. Tente mais tarde.</p>;
-  }
   return (
-    <div>
-      <label htmlFor="busca-time">Pesquisar time</label>
-      <input
-        id="busca-time"
-        type="search"
-        autoComplete="off"
-        placeholder="Grêmio"
-        value={busca}
-        onChange={(e) => setBusca(e.target.value)}
-      />
-      <ul className="opcoes times">
-        {filtrados.map((t) => (
-          <li key={t.id}>
-            <button
-              type="button"
-              aria-pressed={t.id === atual?.id}
-              disabled={ocupado}
-              onClick={() => aoEscolher({ id: t.id, nome: t.nome })}
-            >
-              <Image
-                src={`https://a.espncdn.com/i/teamlogos/soccer/500/${t.id}.png`}
-                alt=""
-                width={20}
-                height={20}
-                loading="lazy"
-                unoptimized
-              />
-              <span>{t.nome}</span>
-              {t.divisao && <span className="suave">{t.divisao}</span>}
-            </button>
-          </li>
-        ))}
-        {filtrados.length === 0 && (
-          <li className="suave">Nenhum time com esse nome na lista da ESPN.</li>
-        )}
-      </ul>
+    <div className="linha">
+      <div>
+        <p className="suave">{rotulo}</p>
+        <p className="valor">
+          {icone}
+          <span>{valor}</span>
+        </p>
+        {nota && <p className="suave nota">{nota}</p>}
+      </div>
+      <div className="acoes">{children}</div>
     </div>
   );
 }
@@ -134,43 +108,56 @@ export function Configuracoes({
   loginDisponivel: boolean;
 }) {
   const modal = useRef<HTMLDialogElement>(null);
+  const campo = useRef<HTMLInputElement>(null);
+  const [vista, setVista] = useState<Vista>("inicio");
   const [ocupado, iniciar] = useTransition();
   const [recado, setRecado] = useState<{ tom: "suave" | "aviso"; texto: string }>();
 
-  const executar = (acao: () => Promise<boolean>, pronto: string) =>
+  const irPara = (v: Vista) => {
+    setRecado(undefined);
+    setVista(v);
+  };
+
+  useEffect(() => {
+    const el = modal.current;
+    const aoAbrir = (e: Event) => irPara((e as CustomEvent<Vista>).detail);
+    el?.addEventListener(EVENTO_VISTA, aoAbrir);
+    return () => el?.removeEventListener(EVENTO_VISTA, aoAbrir);
+  }, []);
+
+  // Com mouse e teclado, já dá para digitar. No toque, o teclado cobriria a tela.
+  useEffect(() => {
+    if (matchMedia("(pointer: fine)").matches) campo.current?.focus();
+  }, [vista]);
+
+  /** Roda a ação, volta ao início se deu certo e diz o que aconteceu. */
+  const executar = (
+    acao: () => Promise<string | false>,
+    seFalhar: (erro: unknown) => string = () => "Sem conexão. Tente de novo.",
+  ) =>
     iniciar(async () => {
       try {
-        setRecado(
-          (await acao())
-            ? { tom: "suave", texto: pronto }
-            : { tom: "aviso", texto: "Não deu para salvar. Tente de novo." },
-        );
-      } catch {
-        setRecado({ tom: "aviso", texto: "Sem conexão. Tente de novo." });
+        const pronto = await acao();
+        if (pronto) {
+          setVista("inicio");
+          setRecado({ tom: "suave", texto: pronto });
+        } else {
+          setRecado({ tom: "aviso", texto: "Não deu para salvar. Tente de novo." });
+        }
+      } catch (erro) {
+        setRecado({ tom: "aviso", texto: seFalhar(erro) });
       }
     });
 
   const escolherCidade = (c: Cidade) =>
-    executar(() => salvarCidade(c), `Cidade salva: ${nomeCompleto(c)}.`);
+    executar(async () => (await salvarCidade(c)) && "Cidade salva.");
 
   const usarLocalizacao = () => {
     setRecado({ tom: "suave", texto: "Procurando a sua cidade." });
-    iniciar(async () => {
-      try {
-        const c = await localizar();
-        const salvou = await salvarCidade(c);
-        setRecado(
-          salvou
-            ? {
-                tom: "suave",
-                texto: `Cidade salva: ${nomeCompleto(c)}. Se não for essa, pesquise abaixo.`,
-              }
-            : { tom: "aviso", texto: "Não deu para salvar. Tente de novo." },
-        );
-      } catch (erro) {
-        setRecado({ tom: "aviso", texto: motivo(erro) });
-      }
-    });
+    executar(async () => {
+      const c = await localizar();
+      return (await salvarCidade(c)) && "Cidade salva. Se não for essa, troque.";
+    }, motivo);
   };
 
   return (
@@ -182,93 +169,124 @@ export function Configuracoes({
         // O clique só cai no próprio dialog quando é fora do conteúdo
         if (e.target === modal.current) modal.current?.close();
       }}
-      onClose={() => setRecado(undefined)}
     >
       <div className="modal">
         <header>
-          <h2 id="titulo-configuracoes">Configurações</h2>
+          <h2 id="titulo-configuracoes">{TITULO[vista]}</h2>
+          {vista !== "inicio" && (
+            <button type="button" className="acao" onClick={() => irPara("inicio")}>
+              Voltar
+            </button>
+          )}
           <button type="button" className="acao" onClick={() => modal.current?.close()}>
             Fechar
           </button>
         </header>
 
-        <p role="status" className={`recado ${recado?.tom ?? ""}`}>
-          {recado?.texto}
-        </p>
+        {vista === "inicio" && (
+          <>
+            <Linha rotulo="Cidade" valor={nomeCompleto(cidade)} nota={ORIGEM[origem]}>
+              <button type="button" className="acao" onClick={() => irPara("cidade")}>
+                Trocar
+              </button>
+            </Linha>
 
-        <section>
-          <h3>Cidade: {nomeCompleto(cidade)}</h3>
-          {ORIGEM[origem] && <p className="suave">{ORIGEM[origem]}</p>}
-          <button
-            type="button"
-            className="botao"
-            disabled={ocupado}
-            onClick={usarLocalizacao}
-          >
-            Usar minha localização
-          </button>
-          <BuscaCidade ocupado={ocupado} aoEscolher={escolherCidade} />
-        </section>
-
-        <section>
-          <h3>Time do coração: {time?.nome ?? "nenhum"}</h3>
-          <Suspense fallback={<p className="suave">Carregando os times</p>}>
-            <ListaTimes
-              times={times}
-              atual={time}
-              ocupado={ocupado}
-              aoEscolher={(t) => executar(() => salvarTime(t), `Time salvo: ${t.nome}.`)}
-            />
-          </Suspense>
-          {time && (
-            <button
-              type="button"
-              className="acao"
-              disabled={ocupado}
-              onClick={() => executar(() => salvarTime(null), "Time removido.")}
+            <Linha
+              rotulo="Time do coração"
+              valor={time?.nome ?? "Nenhum"}
+              icone={time && <Escudo id={time.id} />}
             >
-              Remover time
-            </button>
-          )}
-        </section>
-
-        {loginDisponivel && (
-          <section>
-            <h3>Conta Google</h3>
-            {email === null ? (
-              <a className="botao" href="/api/auth/entrar">
-                Entrar com Google
-              </a>
-            ) : (
-              <>
-                <p className="suave quebra">Conectado como {email || "sua conta"}</p>
+              {time && (
                 <button
                   type="button"
                   className="acao"
                   disabled={ocupado}
                   onClick={() =>
-                    executar(async () => {
-                      await sair();
-                      return true;
-                    }, "Você saiu, e o acesso à agenda foi retirado.")
+                    executar(async () => (await salvarTime(null)) && "Time removido.")
                   }
                 >
-                  Sair
+                  Remover
                 </button>
-              </>
+              )}
+              <button type="button" className="acao" onClick={() => irPara("time")}>
+                {time ? "Trocar" : "Escolher"}
+              </button>
+            </Linha>
+
+            {loginDisponivel && (
+              <Linha
+                rotulo="Conta Google"
+                valor={email === null ? "Não conectada" : email || "Conectada"}
+              >
+                {email === null ? (
+                  <a className="acao" href="/api/auth/entrar">
+                    Entrar
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className="acao"
+                    disabled={ocupado}
+                    onClick={() =>
+                      executar(async () => {
+                        await sair();
+                        return "Você saiu, e o acesso à agenda foi retirado.";
+                      })
+                    }
+                  >
+                    Sair
+                  </button>
+                )}
+              </Linha>
             )}
-          </section>
+          </>
         )}
 
-        <p className="suave fontes">
-          Dados de <a href="https://open-meteo.com/">Open-Meteo</a>,{" "}
-          <a href="https://www.bigdatacloud.com/">BigDataCloud</a>,{" "}
-          <a href="https://docs.awesomeapi.com.br/">AwesomeAPI</a>,{" "}
-          <a href="https://frankfurter.dev/">Frankfurter</a>, Coinbase,{" "}
-          <a href="https://brasilapi.com.br/">BrasilAPI</a> e{" "}
-          <a href="https://www.espn.com.br/">ESPN</a>.{" "}
-          <a href="/privacidade">Privacidade</a>
+        {vista === "cidade" && (
+          <BuscaCidade campo={campo} ocupado={ocupado} aoEscolher={escolherCidade}>
+            <button
+              type="button"
+              className="botao"
+              disabled={ocupado}
+              onClick={usarLocalizacao}
+            >
+              Usar minha localização
+            </button>
+            <p className="suave">
+              Ou pesquise acima. Com o estado fica mais certeiro: Santa Maria, RS.
+            </p>
+          </BuscaCidade>
+        )}
+
+        {vista === "time" && (
+          <Suspense fallback={<p className="suave">Carregando os times</p>}>
+            <BuscaTime
+              campo={campo}
+              times={times}
+              atual={time}
+              ocupado={ocupado}
+              aoEscolher={(t) =>
+                executar(async () => (await salvarTime(t)) && "Time salvo.")
+              }
+            />
+          </Suspense>
+        )}
+
+        <p role="status" className={`recado ${recado?.tom ?? ""}`}>
+          {recado?.texto}
         </p>
+
+        {vista === "inicio" && (
+          <p className="suave fontes">
+            Dados: <a href="https://open-meteo.com/">Open-Meteo</a>,{" "}
+            <a href="https://www.bigdatacloud.com/">BigDataCloud</a>,{" "}
+            <a href="https://docs.awesomeapi.com.br/">AwesomeAPI</a>,{" "}
+            <a href="https://frankfurter.dev/">Frankfurter</a>, Coinbase,{" "}
+            <a href="https://brasilapi.com.br/">BrasilAPI</a> e{" "}
+            <a href="https://www.espn.com.br/">ESPN</a>.{" "}
+            <a href="/privacidade">Privacidade</a>
+          </p>
+        )}
       </div>
     </dialog>
   );

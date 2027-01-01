@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { paraUf } from "@/lib/estados";
 import type { Cidade } from "@/lib/preferencias";
 
@@ -42,7 +42,7 @@ async function pesquisar(nome: string, uf: string, signal: AbortSignal) {
       });
     }
   }
-  return [...unicas.values()].slice(0, 6);
+  return [...unicas.values()].slice(0, 5);
 }
 
 /** "Santa Maria, RS", "santa maria rs" e "Santa Maria - Rio Grande do Sul". */
@@ -62,12 +62,17 @@ async function buscar(texto: string, signal: AbortSignal) {
 
 type Resultado = { texto: string; cidades: Cidade[] | "erro" };
 
+/** Campo de busca e, no espaço de baixo, os resultados ou o conteúdo inicial. */
 export function BuscaCidade({
+  campo,
   ocupado,
   aoEscolher,
+  children,
 }: {
+  campo: RefObject<HTMLInputElement | null>;
   ocupado: boolean;
   aoEscolher: (c: Cidade) => void;
+  children: React.ReactNode;
 }) {
   const [digitado, setDigitado] = useState("");
   const [resultado, setResultado] = useState<Resultado | null>(null);
@@ -93,43 +98,37 @@ export function BuscaCidade({
   const atual = !curto && resultado?.texto === texto ? resultado.cidades : null;
 
   return (
-    <div>
-      <label htmlFor="busca-cidade">Pesquisar cidade e estado</label>
+    <>
       <input
-        id="busca-cidade"
+        ref={campo}
         type="search"
+        aria-label="Pesquisar cidade e estado"
         autoComplete="off"
-        placeholder="Santa Maria, RS"
+        placeholder="Cidade e estado"
         value={digitado}
         onChange={(e) => setDigitado(e.target.value)}
       />
-      <div aria-live="polite">
+      <div className="escolha" aria-live="polite">
+        {curto && children}
         {!curto && atual === null && <p className="suave">Pesquisando</p>}
         {atual === "erro" && (
           <p className="aviso">A busca não respondeu. Tente de novo em instantes.</p>
         )}
-        {Array.isArray(atual) && atual.length === 0 && (
-          <p className="suave">Nenhuma cidade com esse nome. Confira a grafia.</p>
-        )}
-      </div>
-      {Array.isArray(atual) && atual.length > 0 && (
-        <ul className="opcoes">
-          {atual.map((c) => (
-            <li key={`${c.nome}-${c.uf}`}>
-              <button
-                type="button"
-                disabled={ocupado}
-                onClick={() => {
-                  aoEscolher(c);
-                  setDigitado("");
-                }}
-              >
-                {c.nome}, {c.uf}
-              </button>
-            </li>
+        {Array.isArray(atual) &&
+          (atual.length === 0 ? (
+            <p className="suave">Nenhuma cidade com esse nome. Confira a grafia.</p>
+          ) : (
+            <ul className="opcoes">
+              {atual.map((c) => (
+                <li key={`${c.nome}-${c.uf}`}>
+                  <button type="button" disabled={ocupado} onClick={() => aoEscolher(c)}>
+                    {c.nome}, {c.uf}
+                  </button>
+                </li>
+              ))}
+            </ul>
           ))}
-        </ul>
-      )}
-    </div>
+      </div>
+    </>
   );
 }

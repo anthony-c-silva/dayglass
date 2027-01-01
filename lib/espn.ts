@@ -183,19 +183,25 @@ export type OpcaoTime = { id: string; nome: string; divisao: string };
 
 /**
  * Times para a pessoa escolher o dela. Na virada de temporada a ESPN põe os
- * promovidos nas duas divisões e deixa os rebaixados fora de ambas; a lista da
- * Copa do Brasil cobre esses e os clubes das outras séries.
+ * promovidos nas duas divisões e deixa os rebaixados fora de ambas; a temporada
+ * passada cobre esses, e os estaduais cobrem clubes das outras séries.
  */
 export async function buscarTimes(): Promise<OpcaoTime[]> {
+  const passada = `?season=${new Date().getUTCFullYear() - 1}`;
   const fontes = [
-    { slug: "bra.1", divisao: "Série A" },
-    { slug: "bra.2", divisao: "Série B" },
-    { slug: "bra.copa_do_brazil", divisao: "" },
+    { lista: "bra.1/teams", divisao: "Série A" },
+    { lista: "bra.2/teams", divisao: "Série B" },
+    { lista: `bra.1/teams${passada}`, divisao: "" },
+    { lista: `bra.2/teams${passada}`, divisao: "" },
+    { lista: "bra.camp.gaucho/teams", divisao: "" },
+    { lista: "bra.camp.carioca/teams", divisao: "" },
+    { lista: "bra.camp.paulista/teams", divisao: "" },
+    { lista: "bra.camp.mineiro/teams", divisao: "" },
   ];
   const listas = await Promise.all(
-    fontes.map(async ({ slug, divisao }) => {
+    fontes.map(async ({ lista, divisao }) => {
       const r = await tentar(
-        getJson<RespostaTimes>(`${BASE}/soccer/${slug}/teams`, 86_400),
+        getJson<RespostaTimes>(`${BASE}/soccer/${lista}`, 86_400),
       );
       const times = r?.sports?.[0]?.leagues?.[0]?.teams ?? [];
       return times.map(({ team }) => ({
@@ -209,8 +215,7 @@ export async function buscarTimes(): Promise<OpcaoTime[]> {
   // Um time, uma linha: vale a primeira lista em que ele aparece
   const porId = new Map<string, OpcaoTime>();
   for (const t of listas.flat()) {
-    const base = /\bU\d{2}$/.test(t.nome);
-    if (!base && !porId.has(t.id)) porId.set(t.id, t);
+    if (!porId.has(t.id)) porId.set(t.id, t);
   }
   return [...porId.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 }

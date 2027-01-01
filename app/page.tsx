@@ -50,7 +50,7 @@ export default async function Pagina({ searchParams }: PageProps<"/">) {
             {cidade.nome}
           </h2>
           {origem !== "escolhida" && (
-            <AbrirConfiguracoes>ajustar</AbrirConfiguracoes>
+            <AbrirConfiguracoes vista="cidade">ajustar</AbrirConfiguracoes>
           )}
         </div>
         <Suspense fallback={<Carregando />}>
@@ -80,7 +80,9 @@ export default async function Pagina({ searchParams }: PageProps<"/">) {
         ) : (
           <div className="convite">
             <p className="suave">Veja os próximos jogos e o placar ao vivo.</p>
-            <AbrirConfiguracoes className="botao">Escolher time</AbrirConfiguracoes>
+            <AbrirConfiguracoes vista="time" className="botao">
+              Escolher time
+            </AbrirConfiguracoes>
           </div>
         )}
       </section>

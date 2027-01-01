@@ -304,6 +304,7 @@ footer {
   gap: 0.7rem;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: none;
 }
 
 @container (max-height: 9rem) {
@@ -313,20 +314,23 @@ footer {
 }
 
 /* ------------------------------------------------------------ Configurações
-   Aqui há texto para ler e campo para digitar, então o tamanho tem piso maior.
+   Nunca rola: a tela inicial tem três linhas, e cada escolha abre no lugar
+   delas, num espaço de altura fixa (.escolha).
+   Aqui há texto para ler e campo para digitar, então a letra tem piso maior.
    Campo abaixo de 16px faz o iPhone dar zoom sozinho ao tocar. */
 
 dialog {
-  width: min(30rem, 100vw - 1.5rem);
-  min-width: min(340px, 100vw - 1.5rem);
-  max-height: calc(100dvh - 1.5rem);
+  width: min(27em, 100vw - 1rem);
+  max-height: calc(100dvh - 1rem);
   margin: auto;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: auto;
   background: rgb(13 20 36 / 0.9);
-  border: 1px solid rgb(255 255 255 / 0.2);
-  border-radius: 1rem;
-  box-shadow: 0 1rem 4rem rgb(0 0 0 / 0.5);
+  border: 0;
+  border-radius: 1em;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.14),
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    0 1rem 4rem rgb(0 0 0 / 0.5);
   backdrop-filter: blur(1.6rem) saturate(1.5);
   color: var(--texto);
   font-size: max(1rem, 14px);
@@ -337,33 +341,66 @@ dialog::backdrop {
 .modal {
   display: grid;
   gap: 0.9em;
-  padding: 1.2em;
+  padding: 1.2em 1.4em 1.3em;
 }
 .modal header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.6em;
 }
 .modal h2 {
+  flex: 1;
   font-size: 1.15em;
 }
-.modal h3 {
-  font-size: 1em;
+.modal .acao {
+  display: inline-grid;
+  place-items: center;
+  min-height: 2.2em;
 }
 .modal .recado:empty {
   display: none;
 }
-.modal section {
-  display: grid;
-  gap: 0.7em;
+
+.linha {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  padding-top: 0.8em;
+  border-top: 1px solid var(--linha);
+}
+.linha > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.linha .acoes {
+  display: flex;
+  flex: none;
+  gap: 0.5em;
+}
+.linha .valor {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-weight: 700;
+}
+.linha .valor span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.linha .valor img {
+  width: 1.5em;
+  height: 1.5em;
+}
+.nota,
+.fontes {
+  font-size: 0.9em;
+}
+.fontes {
   padding-top: 0.9em;
   border-top: 1px solid var(--linha);
 }
-.modal label {
-  display: block;
-  margin-bottom: 0.3em;
-  color: var(--suave);
-}
+
 .modal input {
   width: 100%;
   height: 2.5em;
@@ -378,52 +415,90 @@ dialog::backdrop {
 .modal input::placeholder {
   color: #97a3ba;
 }
-.modal .acao {
-  justify-self: start;
+.modal img {
+  flex: none;
+  object-fit: contain;
 }
-.opcoes {
-  margin-top: 0.4em;
+.escolha {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9em;
+  height: 14em;
 }
-.opcoes.times {
-  height: 13em;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+.opcoes button,
+.escudos button {
+  background: none;
+  border: 0;
+  border-radius: 0.5em;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
 .opcoes button {
   display: flex;
   align-items: center;
   gap: 0.7em;
   width: 100%;
-  min-height: 2.6em;
-  padding: 0.2em 0.6em;
-  background: none;
-  border: 0;
-  border-radius: 0.5em;
-  color: inherit;
-  font: inherit;
+  height: 2.8em;
+  padding: 0 0.6em;
   text-align: left;
-  cursor: pointer;
 }
-.opcoes button:hover {
+.opcoes img {
+  width: 1.7em;
+  height: 1.7em;
+}
+.escudos {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 0.2em;
+}
+.escudos button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+.escudos img {
+  width: 2.3em;
+  height: 2.3em;
+}
+.opcoes button:hover,
+.escudos button:hover {
   background: rgb(255 255 255 / 0.1);
 }
-.opcoes button[aria-pressed="true"] {
+.opcoes button[aria-pressed="true"],
+.escudos button[aria-pressed="true"] {
   background: rgb(124 192 255 / 0.22);
   font-weight: 700;
 }
-.opcoes img {
-  flex: none;
-  width: 1.6em;
-  height: 1.6em;
-  object-fit: contain;
-}
-.opcoes .suave {
-  margin-left: auto;
-  font-weight: 400;
-  white-space: nowrap;
-}
-.quebra {
-  overflow-wrap: anywhere;
+
+/* Celular deitado: mais largo e mais baixo */
+@media (max-height: 480px) and (min-width: 500px) {
+  dialog {
+    width: min(40em, 100vw - 1rem);
+  }
+  .modal {
+    gap: 0.5em;
+    padding: 0.7em 1.2em 0.8em;
+  }
+  .linha {
+    padding-top: 0.4em;
+  }
+  .fontes {
+    padding-top: 0.5em;
+  }
+  .escolha {
+    height: 8.6em;
+  }
+  .opcoes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .escudos {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
 }
 
 /* Página de privacidade: texto corrido, rola normalmente */
