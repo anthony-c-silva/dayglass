@@ -21,6 +21,7 @@ const COMPETICOES: Record<string, string> = {
   "conmebol.sudamericana": "Sul-Americana",
   "conmebol.recopa": "Recopa",
   "fifa.cwc": "Mundial de Clubes",
+  copasulsudeste: "Copa Sul-Sudeste",
   "club.friendly": "Amistoso",
 };
 
@@ -134,6 +135,20 @@ export const buscarJogosDoTime = cache(async (id: string, fuso: string) => {
   if (listas.every((l) => l === null)) return null;
 
   const porId = new Map<string, Jogo>();
+
+  // Em janeiro a temporada nova ainda não tem resultado: o último jogo
+  // do time está na anterior
+  if (!listas[0]?.events?.length) {
+    const ano = Number(hoje.slice(0, 4)) - 1;
+    const anterior = await tentar(
+      getJson<Resposta>(`${calendario}?season=${ano}`, 3600),
+    );
+    for (const e of anterior?.events ?? []) {
+      const jogo = paraJogo(e, nomeDaLiga(e.league?.slug ?? "", e.league?.name));
+      if (jogo) porId.set(jogo.id, jogo);
+    }
+  }
+
   const ligas = new Map<string, string>();
   for (const e of listas.flatMap((l) => l?.events ?? [])) {
     const slug = e.league?.slug ?? "";
