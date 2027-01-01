@@ -15,6 +15,7 @@ import { tentar } from "@/lib/http";
 import type { Cidade, TimeEscolhido, TimeNba } from "@/lib/preferencias";
 import { dataCurta, dataISO, diaSemana, hora, minutosDoDia } from "@/lib/tempo";
 import { Calendario } from "./Calendario";
+import { IconeTempo } from "./IconeTempo";
 import { Lista } from "./Lista";
 import { Regua, type Marca } from "./Regua";
 
@@ -93,6 +94,7 @@ export async function Clima({ cidade }: { cidade: Cidade }) {
   return (
     <>
       <div className="clima-agora">
+        <IconeTempo ceu={c.ceu} dia={c.dia} vivo />
         <span className="temperatura">{c.agora}°</span>
         <p>
           {c.descricao}
@@ -109,10 +111,11 @@ export async function Clima({ cidade }: { cidade: Cidade }) {
       </p>
       <ul className="previsao">
         {proximos.map((d) => (
-          <li key={d.data}>
+          <li key={d.data} title={d.descricao}>
             <span className="suave">
               {diaSemana(new Date(`${d.data}T12:00:00Z`), "UTC")}
             </span>
+            <IconeTempo ceu={d.ceu} />
             <span className="descricao">{d.descricao}</span>
             <span className="num suave chuva">{d.chuva}%</span>
             <span className="num">
