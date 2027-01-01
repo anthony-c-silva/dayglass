@@ -53,8 +53,10 @@ O código está em `lib/sessao.ts`, `lib/agenda.ts` e `app/api/auth`.
 | Cidade na primeira visita | Cabeçalhos de IP da Vercel | cada visita |
 | Agenda | Google Calendar API | 1 min |
 | Feriados | BrasilAPI (nacionais) + tabela de estaduais | 1 dia |
-| Cotações | AwesomeAPI | 10 min |
+| Cotações | AwesomeAPI; na falta dela, Frankfurter (dólar e euro do dia útil anterior) e Coinbase (bitcoin) | 10 min |
 | Futebol e NBA | ESPN | 1 min (placar do dia), 1 h (calendário do time) |
+
+Sem chave, a AwesomeAPI recusa chamadas da Vercel, e o painel usa a reserva. Para ter a cotação do momento, crie uma chave gratuita e ponha em `AWESOMEAPI_TOKEN`.
 
 A API da ESPN não é oficial: não pede chave, mas pode mudar sem aviso. Se mudar, só os blocos de jogos param, e o ajuste fica em `lib/espn.ts`.
 

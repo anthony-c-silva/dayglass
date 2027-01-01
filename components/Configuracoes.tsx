@@ -79,7 +79,7 @@ function ListaTimes({
   }
   return (
     <div>
-      <label htmlFor="busca-time">Pesquisar time das Séries A e B</label>
+      <label htmlFor="busca-time">Pesquisar time</label>
       <input
         id="busca-time"
         type="search"
@@ -106,12 +106,12 @@ function ListaTimes({
                 unoptimized
               />
               <span>{t.nome}</span>
-              <span className="suave">{t.divisao}</span>
+              {t.divisao && <span className="suave">{t.divisao}</span>}
             </button>
           </li>
         ))}
         {filtrados.length === 0 && (
-          <li className="suave">Nenhum time com esse nome nas Séries A e B.</li>
+          <li className="suave">Nenhum time com esse nome na lista da ESPN.</li>
         )}
       </ul>
     </div>
@@ -264,6 +264,7 @@ export function Configuracoes({
           Dados de <a href="https://open-meteo.com/">Open-Meteo</a>,{" "}
           <a href="https://www.bigdatacloud.com/">BigDataCloud</a>,{" "}
           <a href="https://docs.awesomeapi.com.br/">AwesomeAPI</a>,{" "}
+          <a href="https://frankfurter.dev/">Frankfurter</a>, Coinbase,{" "}
           <a href="https://brasilapi.com.br/">BrasilAPI</a> e{" "}
           <a href="https://www.espn.com.br/">ESPN</a>.{" "}
           <a href="/privacidade">Privacidade</a>

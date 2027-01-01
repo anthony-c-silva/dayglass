@@ -181,14 +181,19 @@ type RespostaTimes = {
 };
 export type OpcaoTime = { id: string; nome: string; divisao: string };
 
-/** Times das Séries A e B, para a pessoa escolher o dela. */
+/**
+ * Times para a pessoa escolher o dela. Na virada de temporada a ESPN põe os
+ * promovidos nas duas divisões e deixa os rebaixados fora de ambas; a lista da
+ * Copa do Brasil cobre esses e os clubes das outras séries.
+ */
 export async function buscarTimes(): Promise<OpcaoTime[]> {
-  const divisoes = [
+  const fontes = [
     { slug: "bra.1", divisao: "Série A" },
     { slug: "bra.2", divisao: "Série B" },
+    { slug: "bra.copa_do_brazil", divisao: "" },
   ];
   const listas = await Promise.all(
-    divisoes.map(async ({ slug, divisao }) => {
+    fontes.map(async ({ slug, divisao }) => {
       const r = await tentar(
         getJson<RespostaTimes>(`${BASE}/soccer/${slug}/teams`, 86_400),
       );
@@ -200,7 +205,14 @@ export async function buscarTimes(): Promise<OpcaoTime[]> {
       }));
     }),
   );
-  return listas.flat().sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+
+  // Um time, uma linha: vale a primeira lista em que ele aparece
+  const porId = new Map<string, OpcaoTime>();
+  for (const t of listas.flat()) {
+    const base = /\bU\d{2}$/.test(t.nome);
+    if (!base && !porId.has(t.id)) porId.set(t.id, t);
+  }
+  return [...porId.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 }
 
 export async function buscarNba() {

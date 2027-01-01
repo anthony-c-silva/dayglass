@@ -16,7 +16,9 @@ export function Carregando() {
 }
 
 function ForaDoAr({ oque }: { oque: string }) {
-  return <p className="aviso">{oque} fora do ar. Nova tentativa em 1 minuto.</p>;
+  return (
+    <p className="aviso">{oque} fora do ar. Nova tentativa em 1 minuto.</p>
+  );
 }
 
 /* Hoje */
@@ -65,7 +67,9 @@ export async function ReguaDoDia({
       };
     });
 
-  return <Regua agora={agora} fuso={fuso} marcas={[...compromissos, ...jogos]} />;
+  return (
+    <Regua agora={agora} fuso={fuso} marcas={[...compromissos, ...jogos]} />
+  );
 }
 
 /* Clima */
@@ -95,7 +99,9 @@ export async function Clima({ cidade }: { cidade: Cidade }) {
       <ul className="previsao">
         {proximos.map((d) => (
           <li key={d.data}>
-            <span className="suave">{diaSemana(new Date(`${d.data}T12:00:00Z`), "UTC")}</span>
+            <span className="suave">
+              {diaSemana(new Date(`${d.data}T12:00:00Z`), "UTC")}
+            </span>
             <span className="descricao">{d.descricao}</span>
             <span className="num suave chuva">{d.chuva}%</span>
             <span className="num">
@@ -137,11 +143,21 @@ function EntrarComGoogle({ aviso, texto }: { aviso?: string; texto: string }) {
   );
 }
 
-export async function Agenda({ fuso, login }: { fuso: string; login?: string }) {
+export async function Agenda({
+  fuso,
+  login,
+}: {
+  fuso: string;
+  login?: string;
+}) {
   const agenda = await buscarAgenda();
 
   if (agenda.estado === "sem-config") {
-    return <p className="suave">O login com Google ainda não foi ligado neste site.</p>;
+    return (
+      <p className="suave">
+        O login com Google ainda não foi ligado neste site.
+      </p>
+    );
   }
   if (agenda.estado === "sem-login") {
     return (
@@ -152,7 +168,9 @@ export async function Agenda({ fuso, login }: { fuso: string; login?: string }) 
     );
   }
   if (agenda.estado === "expirou") {
-    return <EntrarComGoogle texto="O acesso à sua agenda venceu. Entre de novo." />;
+    return (
+      <EntrarComGoogle texto="O acesso à sua agenda venceu. Entre de novo." />
+    );
   }
   if (agenda.estado === "erro") return <ForaDoAr oque="Google Agenda" />;
 
@@ -192,38 +210,48 @@ export async function Agenda({ fuso, login }: { fuso: string; login?: string }) 
 export async function CalendarioFeriados({ cidade }: { cidade: Cidade }) {
   const hoje = dataISO(new Date(), cidade.fuso);
   const ano = Number(hoje.slice(0, 4));
-  const feriados = await tentar(buscarFeriados([ano - 1, ano, ano + 1], cidade.uf));
+  const feriados = await tentar(
+    buscarFeriados([ano - 1, ano, ano + 1], cidade.uf),
+  );
   return <Calendario hoje={hoje} feriados={feriados} />;
 }
 
 /* Cotações */
 
 export async function Cotacoes() {
-  const moedas = await tentar(buscarCotacoes());
-  if (!moedas) return <ForaDoAr oque="Cotação" />;
+  const cotacoes = await tentar(buscarCotacoes());
+  if (!cotacoes) return <ForaDoAr oque="Cotação" />;
+  const { moedas, referencia } = cotacoes;
 
   return (
-    <dl className="moedas">
-      {moedas.map((m) => (
-        <div key={m.nome}>
-          <dt>
-            <span className="longo">{m.nome}</span>
-            <abbr className="curto" title={m.nome}>
-              {m.sigla}
-            </abbr>
-          </dt>
-          <dd className="num">{m.valor}</dd>
-          <dd className={`num ${m.variacao < 0 ? "queda" : "alta"}`}>
-            {m.variacao < 0 ? "-" : "+"}
-            {Math.abs(m.variacao).toLocaleString("pt-BR", {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
-            %
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <>
+        <dl className="moedas">
+          {moedas.map((m) => (
+            <div key={m.nome}>
+              <dt>
+                <span className="longo">{m.nome}</span>
+                <abbr className="curto" title={m.nome}>
+                  {m.sigla}
+                </abbr>
+              </dt>
+              <dd className="num">{m.valor}</dd>
+              <dd className={`num ${m.variacao < 0 ? "queda" : "alta"}`}>
+                {m.variacao < 0 ? "-" : "+"}
+                {Math.abs(m.variacao).toLocaleString("pt-BR", {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
+                %
+              </dd>
+            </div>
+          ))}
+        </dl>
+      {referencia && (
+        <p className="suave detalhe">
+          Dólar/euro de {referencia.slice(8)}/{referencia.slice(5, 7)}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -245,7 +273,9 @@ function LinhaTime({ time }: { time: Time }) {
       <abbr className="nome curto" title={time.nome}>
         {time.sigla}
       </abbr>
-      {time.placar !== null && <span className="num placar">{time.placar}</span>}
+      {time.placar !== null && (
+        <span className="num placar">{time.placar}</span>
+      )}
     </span>
   );
 }
@@ -254,7 +284,15 @@ function horario(j: Jogo, fuso: string) {
   return j.horaDefinida ? hora(new Date(j.inicio), fuso) : "a definir";
 }
 
-function Destaque({ jogo: j, hoje, fuso }: { jogo: Jogo; hoje: boolean; fuso: string }) {
+function Destaque({
+  jogo: j,
+  hoje,
+  fuso,
+}: {
+  jogo: Jogo;
+  hoje: boolean;
+  fuso: string;
+}) {
   let legenda = hoje
     ? `Hoje, ${horario(j, fuso)}`
     : `${dataCurta(new Date(j.inicio), fuso)}, ${j.horaDefinida ? horario(j, fuso) : "horário a definir"}`;
@@ -275,7 +313,13 @@ function Destaque({ jogo: j, hoje, fuso }: { jogo: Jogo; hoje: boolean; fuso: st
   );
 }
 
-export async function Futebol({ time, fuso }: { time: TimeEscolhido; fuso: string }) {
+export async function Futebol({
+  time,
+  fuso,
+}: {
+  time: TimeEscolhido;
+  fuso: string;
+}) {
   const g = await buscarJogosDoTime(time.id, fuso);
   if (!g) return <ForaDoAr oque="Jogos" />;
 
@@ -293,7 +337,9 @@ export async function Futebol({ time, fuso }: { time: TimeEscolhido; fuso: strin
         <ul className="seguintes">
           {seguintes.map((j) => (
             <li key={j.id}>
-              <span className="suave">{dataCurta(new Date(j.inicio), fuso)}</span>
+              <span className="suave">
+                {dataCurta(new Date(j.inicio), fuso)}
+              </span>
               <span className="confronto">
                 {j.casa.nome} x {j.fora.nome}
               </span>
@@ -314,8 +360,8 @@ export async function Futebol({ time, fuso }: { time: TimeEscolhido; fuso: strin
             {g.ultimo.fora.nome}
           </span>
           <span className="curto">
-            {g.ultimo.casa.sigla} {g.ultimo.casa.placar} x {g.ultimo.fora.placar}{" "}
-            {g.ultimo.fora.sigla}
+            {g.ultimo.casa.sigla} {g.ultimo.casa.placar} x{" "}
+            {g.ultimo.fora.placar} {g.ultimo.fora.sigla}
           </span>
         </p>
       )}
