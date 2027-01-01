@@ -15,7 +15,7 @@ import {
 import { Configuracoes } from "@/components/Configuracoes";
 import { Relogio } from "@/components/Relogio";
 import { Regua } from "@/components/Regua";
-import { buscarTimes } from "@/lib/espn";
+import { buscarTimes, buscarTimesNba } from "@/lib/espn";
 import { lerPreferencias } from "@/lib/preferencias";
 import { lerSessao, loginDisponivel } from "@/lib/sessao";
 import { periodo } from "@/lib/tempo";
@@ -24,7 +24,7 @@ export default async function Pagina({ searchParams }: PageProps<"/">) {
   await connection(); // sempre na hora do acesso, nunca no build
   const data = new Date();
   const agora = data.toISOString();
-  const [{ login }, { cidade, origem, time }, sessao] = await Promise.all([
+  const [{ login }, { cidade, origem, time, nba }, sessao] = await Promise.all([
     searchParams,
     lerPreferencias(),
     lerSessao(),
@@ -39,7 +39,7 @@ export default async function Pagina({ searchParams }: PageProps<"/">) {
       <section className="bloco hoje" aria-label="Hoje">
         <Relogio agora={agora} fuso={fuso} />
         <Suspense fallback={<Regua agora={agora} fuso={fuso} marcas={[]} />}>
-          <ReguaDoDia agora={agora} fuso={fuso} time={time} />
+          <ReguaDoDia agora={agora} fuso={fuso} time={time} nba={nba} />
         </Suspense>
       </section>
 
@@ -95,9 +95,12 @@ export default async function Pagina({ searchParams }: PageProps<"/">) {
       </section>
 
       <section className="bloco nba">
-        <h2>NBA hoje</h2>
+        <div className="cabecalho">
+          <h2>NBA hoje</h2>
+          {!nba && <AbrirConfiguracoes vista="nba">seu time</AbrirConfiguracoes>}
+        </div>
         <Suspense fallback={<Carregando />}>
-          <Nba fuso={fuso} />
+          <Nba fuso={fuso} time={nba} />
         </Suspense>
       </section>
 
@@ -113,6 +116,8 @@ export default async function Pagina({ searchParams }: PageProps<"/">) {
         origem={origem}
         time={time}
         times={buscarTimes()}
+        nba={nba}
+        timesNba={buscarTimesNba()}
         email={sessao ? sessao.email : null}
         loginDisponivel={loginDisponivel()}
       />

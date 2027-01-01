@@ -314,7 +314,7 @@ footer {
 }
 
 /* ------------------------------------------------------------ Configurações
-   Nunca rola: a tela inicial tem três linhas, e cada escolha abre no lugar
+   Nunca rola: a tela inicial tem uma linha por escolha, e cada escolha abre no lugar
    delas, num espaço de altura fixa (.escolha).
    Aqui há texto para ler e campo para digitar, então a letra tem piso maior.
    Campo abaixo de 16px faz o iPhone dar zoom sozinho ao tocar. */
@@ -361,6 +361,11 @@ dialog::backdrop {
   display: none;
 }
 
+.linhas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.8em;
+}
 .linha {
   display: flex;
   align-items: center;
@@ -454,6 +459,13 @@ dialog::backdrop {
   grid-auto-rows: minmax(0, 1fr);
   gap: 0.2em;
 }
+.escudos.muitos {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.escudos.muitos img {
+  width: 2em;
+  height: 2em;
+}
 .escudos button {
   display: grid;
   place-items: center;
@@ -483,6 +495,10 @@ dialog::backdrop {
     gap: 0.5em;
     padding: 0.7em 1.2em 0.8em;
   }
+  .linhas {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.4em 1.6em;
+  }
   .linha {
     padding-top: 0.4em;
   }
@@ -496,7 +512,8 @@ dialog::backdrop {
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
-  .escudos {
+  .escudos,
+  .escudos.muitos {
     grid-template-columns: repeat(10, minmax(0, 1fr));
   }
 }
@@ -1074,6 +1091,31 @@ h1 {
   white-space: nowrap;
 }
 
+.rodada .meu {
+  font-weight: 700;
+}
+/* Resultado e próximo jogo do time da pessoa, acima da rodada */
+.meu-time {
+  flex: none;
+  margin-bottom: 0.6rem;
+  padding-left: 0.7rem;
+  border-left: max(2px, 0.14rem) solid var(--lilas);
+}
+.meu-time p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rotulo-curto {
+  display: none;
+}
+@container (max-width: 36rem) {
+  .meu-time .data {
+    display: none;
+  }
+}
+
 /* Duas colunas com nome inteiro */
 @container (min-width: 50rem) {
   .rodada {
@@ -1085,22 +1127,38 @@ h1 {
   .rodada {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .rodada .longo {
+  .rodada .longo,
+  .meu-time .longo {
     display: none;
   }
-  .rodada .curto {
+  .rodada .curto,
+  .meu-time .curto {
     display: inline;
   }
 }
 @container (max-width: 30rem) {
-  .rodada .longo {
+  .rodada .longo,
+  .meu-time .longo {
     display: none;
   }
-  .rodada .curto {
+  .rodada .curto,
+  .meu-time .curto {
     display: inline;
   }
 }
 @container (max-width: 20rem) {
+  .meu-time {
+    margin-bottom: 0.3rem;
+    padding-left: 0.5rem;
+    line-height: 1.35;
+  }
+  .meu-time .desfecho,
+  .rotulo-longo {
+    display: none;
+  }
+  .rotulo-curto {
+    display: inline;
+  }
   .rodada {
     grid-auto-rows: minmax(1.4rem, 2rem);
   }
@@ -1126,8 +1184,12 @@ h1 {
 }
 /* Mais estreito ainda: ao vivo mostra só o período */
 @container (max-width: 13rem) {
-  .rodada .cronometro {
+  .rodada .cronometro,
+  .rotulo-curto {
     display: none;
+  }
+  .meu-time {
+    padding-left: 0.3rem;
   }
   .rodada li {
     grid-template-columns: 6ch minmax(0, 1fr) minmax(0, 1fr);

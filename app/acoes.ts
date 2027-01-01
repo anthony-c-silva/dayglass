@@ -4,8 +4,10 @@ import {
   gravarPreferencias,
   validarCidade,
   validarTime,
+  validarTimeNba,
   type Cidade,
   type TimeEscolhido,
+  type TimeNba,
 } from "@/lib/preferencias";
 import { apagarSessao, clienteGoogle, lerSessao } from "@/lib/sessao";
 
@@ -20,6 +22,13 @@ export async function salvarTime(time: TimeEscolhido | null) {
   const valido = time === null ? undefined : validarTime(time);
   if (time !== null && !valido) return false;
   await gravarPreferencias({ time: valido });
+  return true;
+}
+
+export async function salvarTimeNba(time: TimeNba | null) {
+  const valido = time === null ? undefined : validarTimeNba(time);
+  if (time !== null && !valido) return false;
+  await gravarPreferencias({ nba: valido });
   return true;
 }
 

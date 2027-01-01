@@ -2,10 +2,17 @@ import Image from "next/image";
 import { buscarAgenda, type Compromisso } from "@/lib/agenda";
 import { buscarClima } from "@/lib/clima";
 import { buscarCotacoes } from "@/lib/cotacoes";
-import { buscarJogosDoTime, buscarNba, type Jogo, type Time } from "@/lib/espn";
+import {
+  buscarJogosDoTime,
+  buscarNba,
+  buscarTimeNba,
+  jogaEm,
+  type Jogo,
+  type Time,
+} from "@/lib/espn";
 import { buscarFeriados } from "@/lib/feriados";
 import { tentar } from "@/lib/http";
-import type { Cidade, TimeEscolhido } from "@/lib/preferencias";
+import type { Cidade, TimeEscolhido, TimeNba } from "@/lib/preferencias";
 import { dataCurta, dataISO, diaSemana, hora, minutosDoDia } from "@/lib/tempo";
 import { Calendario } from "./Calendario";
 import { Lista } from "./Lista";
@@ -27,16 +34,20 @@ export async function ReguaDoDia({
   agora,
   fuso,
   time,
+  nba,
 }: {
   agora: string;
   fuso: string;
   time: TimeEscolhido | undefined;
+  nba: TimeNba | undefined;
 }) {
   const hoje = dataISO(new Date(agora), fuso);
-  const [agenda, futebol] = await Promise.all([
+  const [agenda, futebol, rodada] = await Promise.all([
     buscarAgenda(),
     time ? buscarJogosDoTime(time.id, fuso) : null,
+    nba ? tentar(buscarNba()) : null,
   ]);
+  const daNba = (rodada ?? []).filter((j) => nba && jogaEm(j, nba.id));
 
   const compromissos: Marca[] =
     agenda.estado === "ok"
@@ -54,7 +65,7 @@ export async function ReguaDoDia({
             };
           })
       : [];
-  const jogos: Marca[] = (futebol?.hoje ?? [])
+  const jogos: Marca[] = [...(futebol?.hoje ?? []), ...daNba]
     .filter((j) => j.horaDefinida && dataISO(new Date(j.inicio), fuso) === hoje)
     .map((j) => {
       const de = minutosDoDia(new Date(j.inicio), fuso);
@@ -389,22 +400,103 @@ function situacaoNba(j: Jogo, fuso: string) {
   return horario(j, fuso);
 }
 
-export async function Nba({ fuso }: { fuso: string }) {
-  const jogos = await tentar(buscarNba());
-  if (!jogos) return <ForaDoAr oque="Jogos" />;
-  if (jogos.length === 0) return <p className="suave">Nenhum jogo hoje.</p>;
+function Rotulo({ longo, curto }: { longo: string; curto: string }) {
+  return (
+    <span className="suave">
+      <span className="rotulo-longo">{longo}</span>
+      <span className="rotulo-curto">{curto}</span>
+    </span>
+  );
+}
+
+/** Uma linha sobre o time da pessoa, que encurta conforme o bloco. */
+function Resumo({ jogo: j, id, fuso }: { jogo: Jogo; id: string; fuso: string }) {
+  const inicio = new Date(j.inicio);
+  const [meu, rival] = j.casa.id === id ? [j.casa, j.fora] : [j.fora, j.casa];
+
+  if (j.estado === "pre") {
+    return (
+      <p>
+        <Rotulo longo="Próximo:" curto="Próx." />{" "}
+        <span className="longo">
+          {dataCurta(inicio, fuso)}, {horario(j, fuso)}, {j.casa.nome} x {j.fora.nome}
+        </span>
+        <span className="curto">
+          {diaSemana(inicio, fuso)} {horario(j, fuso)} {rival.sigla}
+        </span>
+      </p>
+    );
+  }
+  const venceu = Number(meu.placar) > Number(rival.placar);
+  return (
+    <p>
+      <Rotulo longo="Último:" curto="Últ." />{" "}
+      <span className="longo">
+        {j.casa.nome} {j.casa.placar} x {j.fora.placar} {j.fora.nome}
+      </span>
+      <span className="curto">
+        {j.casa.sigla} {j.casa.placar} x {j.fora.placar} {j.fora.sigla}
+      </span>
+      <span className="suave desfecho">
+        , {venceu ? "vitória" : "derrota"}
+        <span className="data"> de {dataCurta(inicio, fuso)}</span>
+      </span>
+    </p>
+  );
+}
+
+async function MeuTimeNba({
+  time,
+  rodada,
+  fuso,
+}: {
+  time: TimeNba;
+  rodada: Jogo[];
+  fuso: string;
+}) {
+  const t = await buscarTimeNba(time.id, rodada);
+  const joga = rodada.some((j) => jogaEm(j, time.id));
+  if (!t) return <p className="aviso">{time.nome}: resultado fora do ar.</p>;
 
   return (
-    <Lista className="rodada" rotulo="Jogos da NBA hoje">
-      {jogos.map((j) => (
-        <li key={j.id} className={j.estado === "post" ? "passou" : undefined}>
-          <span className={j.estado === "in" ? "quando ao-vivo" : "quando"}>
-            {situacaoNba(j, fuso)}
-          </span>
-          <LinhaTime time={j.casa} />
-          <LinhaTime time={j.fora} />
-        </li>
-      ))}
-    </Lista>
+    <div className="meu-time">
+      {t.ultimo && <Resumo jogo={t.ultimo} id={time.id} fuso={fuso} />}
+      {!joga && t.proximo && <Resumo jogo={t.proximo} id={time.id} fuso={fuso} />}
+      {!t.ultimo && !joga && !t.proximo && (
+        <p className="suave">{time.nome}: nenhum jogo na temporada.</p>
+      )}
+    </div>
+  );
+}
+
+export async function Nba({ fuso, time }: { fuso: string; time: TimeNba | undefined }) {
+  const jogos = await tentar(buscarNba());
+  if (!jogos) return <ForaDoAr oque="Jogos" />;
+
+  // O jogo do time da pessoa abre a rodada
+  const meu = (j: Jogo) => time !== undefined && jogaEm(j, time.id);
+  const rodada = jogos.toSorted((a, b) => Number(meu(b)) - Number(meu(a)));
+
+  return (
+    <>
+      {time && <MeuTimeNba time={time} rodada={jogos} fuso={fuso} />}
+      {rodada.length === 0 && <p className="suave">Nenhum jogo hoje.</p>}
+      {rodada.length > 0 && (
+        <Lista className="rodada" rotulo="Jogos da NBA hoje">
+          {rodada.map((j) => (
+            <li
+              key={j.id}
+              className={`${meu(j) ? "meu" : ""} ${j.estado === "post" ? "passou" : ""}`}
+            >
+              <span className={j.estado === "in" ? "quando ao-vivo" : "quando"}>
+                {situacaoNba(j, fuso)}
+              </span>
+              <LinhaTime time={j.casa} />
+              <LinhaTime time={j.fora} />
+            </li>
+          ))}
+        </Lista>
+      )}
+    </>
   );
 }

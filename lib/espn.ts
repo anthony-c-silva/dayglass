@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { getJson, tentar } from "./http";
+import { escudoFutebol, escudoNba } from "./escudos";
 import { dataISO } from "./tempo";
 
 // API não oficial da ESPN: sem chave, mas pode mudar sem aviso.
@@ -176,10 +177,53 @@ export const buscarJogosDoTime = cache(async (id: string, fuso: string) => {
 
 type RespostaTimes = {
   sports?: {
-    leagues?: { teams?: { team: { id: string; displayName: string } }[] }[];
+    leagues?: {
+      teams?: {
+        team: {
+          id: string;
+          displayName: string;
+          shortDisplayName?: string;
+          abbreviation?: string;
+        };
+      }[];
+    }[];
   }[];
 };
-export type OpcaoTime = { id: string; nome: string; divisao: string };
+export type OpcaoTime = {
+  id: string;
+  nome: string;
+  /** "Lakers", para "Los Angeles Lakers". */
+  apelido: string;
+  sigla: string;
+  escudo: string;
+  /** Aparece na grade de escudos, antes de pesquisar. */
+  destaque: boolean;
+};
+
+async function listarTimes(
+  liga: string,
+  escudo: (t: { id: string; sigla: string }) => string,
+  destaque = false,
+  filtro = "",
+): Promise<OpcaoTime[]> {
+  const r = await tentar(
+    getJson<RespostaTimes>(`${BASE}/${liga}/teams${filtro}`, 86_400),
+  );
+  const times = r?.sports?.[0]?.leagues?.[0]?.teams ?? [];
+  return times.map(({ team }) => {
+    const sigla = team.abbreviation?.toUpperCase() ?? "";
+    return {
+      id: team.id,
+      nome: team.displayName,
+      apelido: team.shortDisplayName ?? team.displayName,
+      sigla,
+      escudo: escudo({ id: team.id, sigla }),
+      destaque,
+    };
+  });
+}
+
+export const buscarTimesNba = () => listarTimes("basketball/nba", escudoNba, true);
 
 /**
  * Times para a pessoa escolher o dela. Na virada de temporada a ESPN põe os
@@ -188,29 +232,16 @@ export type OpcaoTime = { id: string; nome: string; divisao: string };
  */
 export async function buscarTimes(): Promise<OpcaoTime[]> {
   const passada = `?season=${new Date().getUTCFullYear() - 1}`;
-  const fontes = [
-    { lista: "bra.1/teams", divisao: "Série A" },
-    { lista: "bra.2/teams", divisao: "Série B" },
-    { lista: `bra.1/teams${passada}`, divisao: "" },
-    { lista: `bra.2/teams${passada}`, divisao: "" },
-    { lista: "bra.camp.gaucho/teams", divisao: "" },
-    { lista: "bra.camp.carioca/teams", divisao: "" },
-    { lista: "bra.camp.paulista/teams", divisao: "" },
-    { lista: "bra.camp.mineiro/teams", divisao: "" },
-  ];
-  const listas = await Promise.all(
-    fontes.map(async ({ lista, divisao }) => {
-      const r = await tentar(
-        getJson<RespostaTimes>(`${BASE}/soccer/${lista}`, 86_400),
-      );
-      const times = r?.sports?.[0]?.leagues?.[0]?.teams ?? [];
-      return times.map(({ team }) => ({
-        id: team.id,
-        nome: team.displayName,
-        divisao,
-      }));
-    }),
-  );
+  const listas = await Promise.all([
+    listarTimes("soccer/bra.1", escudoFutebol, true),
+    listarTimes("soccer/bra.2", escudoFutebol),
+    listarTimes("soccer/bra.1", escudoFutebol, false, passada),
+    listarTimes("soccer/bra.2", escudoFutebol, false, passada),
+    listarTimes("soccer/bra.camp.gaucho", escudoFutebol),
+    listarTimes("soccer/bra.camp.carioca", escudoFutebol),
+    listarTimes("soccer/bra.camp.paulista", escudoFutebol),
+    listarTimes("soccer/bra.camp.mineiro", escudoFutebol),
+  ]);
 
   // Um time, uma linha: vale a primeira lista em que ele aparece
   const porId = new Map<string, OpcaoTime>();
@@ -220,7 +251,8 @@ export async function buscarTimes(): Promise<OpcaoTime[]> {
   return [...porId.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 }
 
-export async function buscarNba() {
+/** Rodada de hoje da NBA. */
+export const buscarNba = cache(async () => {
   // A rodada segue o dia de Nova York; assim os jogos que passam
   // da meia-noite aqui continuam aparecendo até acabarem.
   const dia = dataISO(new Date(), "America/New_York").replaceAll("-", "");
@@ -228,13 +260,48 @@ export async function buscarNba() {
     `${BASE}/basketball/nba/scoreboard?dates=${dia}`,
     60,
   );
-  return (r.events ?? [])
-    .map((e) => paraJogo(e, "NBA"))
-    .filter((j) => j !== null)
-    // Encerrados por último: o que ainda interessa fica no topo
-    .sort(
-      (a, b) =>
-        Number(a.estado === "post") - Number(b.estado === "post") ||
-        cronologico(a, b),
-    );
+  return (
+    (r.events ?? [])
+      .map((e) => paraJogo(e, "NBA"))
+      .filter((j) => j !== null)
+      // Encerrados por último: o que ainda interessa fica no topo
+      .sort(
+        (a, b) =>
+          Number(a.estado === "post") - Number(b.estado === "post") ||
+          cronologico(a, b),
+      )
+  );
+});
+
+export const jogaEm = (j: Jogo, id: string) => j.casa.id === id || j.fora.id === id;
+
+/** Último resultado e próximo jogo de um time da NBA. */
+export async function buscarTimeNba(id: string, rodada: Jogo[]) {
+  const time = `${BASE}/basketball/nba/teams/${id}`;
+  const [temporada, resumo] = await Promise.all([
+    tentar(getJson<Resposta>(`${time}/schedule`, 3600)),
+    tentar(getJson<{ team?: { nextEvent?: Evento[] } }>(time, 3600)),
+  ]);
+  if (!temporada && !resumo) return null;
+
+  // A rodada vem por último: é a mais fresca e vence os repetidos
+  const porId = new Map<string, Jogo>();
+  const eventos = [...(resumo?.team?.nextEvent ?? []), ...(temporada?.events ?? [])];
+  for (const j of [...eventos.map((e) => paraJogo(e, "NBA")), ...rodada]) {
+    if (j && jogaEm(j, id)) porId.set(j.id, j);
+  }
+  const jogos = [...porId.values()]
+    .filter((j) => j.situacao === "normal")
+    .sort(cronologico);
+
+  return {
+    ultimo: jogos.findLast((j) => j.estado === "post") ?? null,
+    proximo:
+      jogos.find(
+        (j) =>
+          j.estado === "pre" &&
+          Date.parse(j.inicio) > Date.now() &&
+          !rodada.some((r) => r.id === j.id),
+      ) ?? null,
+  };
 }

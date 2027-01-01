@@ -2,7 +2,7 @@
 
 export const ID_CONFIGURACOES = "configuracoes";
 export const EVENTO_VISTA = "dayglass:vista";
-export type Vista = "inicio" | "cidade" | "time";
+export type Vista = "inicio" | "cidade" | "time" | "nba";
 
 export function AbrirConfiguracoes({
   vista = "inicio",

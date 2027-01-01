@@ -1,9 +1,15 @@
 "use client";
 
 import { Suspense, useEffect, useRef, useState, useTransition } from "react";
-import { sair, salvarCidade, salvarTime } from "@/app/acoes";
+import { sair, salvarCidade, salvarTime, salvarTimeNba } from "@/app/acoes";
+import { escudoFutebol, escudoNba } from "@/lib/escudos";
 import type { OpcaoTime } from "@/lib/espn";
-import type { Cidade, OrigemCidade, TimeEscolhido } from "@/lib/preferencias";
+import type {
+  Cidade,
+  OrigemCidade,
+  TimeEscolhido,
+  TimeNba,
+} from "@/lib/preferencias";
 import { EVENTO_VISTA, ID_CONFIGURACOES, type Vista } from "./AbrirConfiguracoes";
 import { BuscaCidade } from "./BuscaCidade";
 import { BuscaTime, Escudo } from "./BuscaTime";
@@ -19,7 +25,8 @@ const ORIGEM: Record<OrigemCidade, string> = {
 const TITULO: Record<Vista, string> = {
   inicio: "Configurações",
   cidade: "Sua cidade",
-  time: "Time do coração",
+  time: "Time de futebol",
+  nba: "Time da NBA",
 };
 
 const duasCasas = (n: number) => Math.round(n * 100) / 100;
@@ -97,6 +104,8 @@ export function Configuracoes({
   origem,
   time,
   times,
+  nba,
+  timesNba,
   email,
   loginDisponivel,
 }: {
@@ -104,6 +113,8 @@ export function Configuracoes({
   origem: OrigemCidade;
   time: TimeEscolhido | undefined;
   times: Promise<OpcaoTime[]>;
+  nba: TimeNba | undefined;
+  timesNba: Promise<OpcaoTime[]>;
   email: string | null;
   loginDisponivel: boolean;
 }) {
@@ -184,7 +195,7 @@ export function Configuracoes({
         </header>
 
         {vista === "inicio" && (
-          <>
+          <div className="linhas">
             <Linha rotulo="Cidade" valor={nomeCompleto(cidade)} nota={ORIGEM[origem]}>
               <button type="button" className="acao" onClick={() => irPara("cidade")}>
                 Trocar
@@ -192,9 +203,9 @@ export function Configuracoes({
             </Linha>
 
             <Linha
-              rotulo="Time do coração"
+              rotulo="Time de futebol"
               valor={time?.nome ?? "Nenhum"}
-              icone={time && <Escudo id={time.id} />}
+              icone={time && <Escudo src={escudoFutebol(time)} />}
             >
               {time && (
                 <button
@@ -210,6 +221,30 @@ export function Configuracoes({
               )}
               <button type="button" className="acao" onClick={() => irPara("time")}>
                 {time ? "Trocar" : "Escolher"}
+              </button>
+            </Linha>
+
+            <Linha
+              rotulo="Time da NBA"
+              valor={nba?.nome ?? "Nenhum"}
+              icone={nba && <Escudo src={escudoNba(nba)} />}
+            >
+              {nba && (
+                <button
+                  type="button"
+                  className="acao"
+                  disabled={ocupado}
+                  onClick={() =>
+                    executar(
+                      async () => (await salvarTimeNba(null)) && "Time removido.",
+                    )
+                  }
+                >
+                  Remover
+                </button>
+              )}
+              <button type="button" className="acao" onClick={() => irPara("nba")}>
+                {nba ? "Trocar" : "Escolher"}
               </button>
             </Linha>
 
@@ -239,7 +274,7 @@ export function Configuracoes({
                 )}
               </Linha>
             )}
-          </>
+          </div>
         )}
 
         {vista === "cidade" && (
@@ -263,10 +298,30 @@ export function Configuracoes({
             <BuscaTime
               campo={campo}
               times={times}
-              atual={time}
+              atual={time?.id}
+              dica="Outro time"
               ocupado={ocupado}
-              aoEscolher={(t) =>
-                executar(async () => (await salvarTime(t)) && "Time salvo.")
+              aoEscolher={({ id, nome }) =>
+                executar(async () => (await salvarTime({ id, nome })) && "Time salvo.")
+              }
+            />
+          </Suspense>
+        )}
+
+        {vista === "nba" && (
+          <Suspense fallback={<p className="suave">Carregando os times</p>}>
+            <BuscaTime
+              campo={campo}
+              times={timesNba}
+              atual={nba?.id}
+              dica="Pesquisar time"
+              ocupado={ocupado}
+              aoEscolher={({ id, apelido, sigla }) =>
+                executar(
+                  async () =>
+                    (await salvarTimeNba({ id, nome: apelido, sigla })) &&
+                    "Time salvo.",
+                )
               }
             />
           </Suspense>

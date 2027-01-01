@@ -2,7 +2,7 @@
 
 O dia inteiro numa tela só, sem rolagem: relógio, clima, Google Agenda, feriados, cotações, futebol e NBA. Os blocos são de vidro, sobre um céu que muda de cor com a hora.
 
-Cada pessoa entra com a própria conta Google, escolhe a cidade e o time do coração, e o painel se ajusta: clima, fuso horário, feriado estadual e jogos.
+Cada pessoa entra com a própria conta Google, escolhe a cidade e os times de futebol e da NBA, e o painel se ajusta: clima, fuso horário, feriado estadual, jogos e resultados.
 
 Feito com Next.js, React e TypeScript, sem biblioteca de interface e sem banco de dados.
 
@@ -54,7 +54,7 @@ O código está em `lib/sessao.ts`, `lib/agenda.ts` e `app/api/auth`.
 | Agenda | Google Calendar API | 1 min |
 | Feriados | BrasilAPI (nacionais) + tabela de estaduais | 1 dia |
 | Cotações | AwesomeAPI; na falta dela, Frankfurter (dólar e euro do dia útil anterior) e Coinbase (bitcoin) | 10 min |
-| Futebol e NBA | ESPN | 1 min (placar do dia), 1 h (calendário do time) |
+| Futebol e NBA | ESPN | 1 min (placar do dia), 1 h (calendário e resultados do time) |
 
 Sem chave, a AwesomeAPI recusa chamadas da Vercel, e o painel usa a reserva. Para ter a cotação do momento, crie uma chave gratuita e ponha em `AWESOMEAPI_TOKEN`.
 

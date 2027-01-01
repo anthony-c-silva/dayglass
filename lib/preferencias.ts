@@ -12,7 +12,9 @@ export type Cidade = {
   fuso: string;
 };
 export type TimeEscolhido = { id: string; nome: string };
-export type Preferencias = { cidade?: Cidade; time?: TimeEscolhido };
+/** Na NBA o escudo é achado pela sigla, não pelo número. */
+export type TimeNba = TimeEscolhido & { sigla: string };
+export type Preferencias = { cidade?: Cidade; time?: TimeEscolhido; nba?: TimeNba };
 
 /** De onde veio a cidade: escolhida pela pessoa ou estimada pela internet. */
 export type OrigemCidade = "escolhida" | "internet" | "padrao";
@@ -55,12 +57,23 @@ export function validarTime(t: unknown): TimeEscolhido | undefined {
   return { id, nome: nome.trim() };
 }
 
+export function validarTimeNba(t: unknown): TimeNba | undefined {
+  const time = validarTime(t);
+  const sigla = (t as { sigla?: unknown } | null)?.sigla;
+  if (!time || typeof sigla !== "string" || !/^[A-Z]{2,5}$/.test(sigla)) return;
+  return { ...time, sigla };
+}
+
 async function lerCookie(): Promise<Preferencias> {
   const bruto = (await cookies()).get(COOKIE)?.value;
   if (!bruto) return {};
   try {
     const p = JSON.parse(bruto);
-    return { cidade: validarCidade(p?.cidade), time: validarTime(p?.time) };
+    return {
+      cidade: validarCidade(p?.cidade),
+      time: validarTime(p?.time),
+      nba: validarTimeNba(p?.nba),
+    };
   } catch {
     return {};
   }
@@ -92,13 +105,14 @@ async function cidadePelaInternet(): Promise<Cidade | undefined> {
 }
 
 export const lerPreferencias = cache(async () => {
-  const { cidade, time } = await lerCookie();
-  if (cidade) return { cidade, origem: "escolhida" as OrigemCidade, time };
+  const { cidade, time, nba } = await lerCookie();
+  if (cidade) return { cidade, origem: "escolhida" as OrigemCidade, time, nba };
   const estimada = await cidadePelaInternet();
   return {
     cidade: estimada ?? PADRAO,
     origem: (estimada ? "internet" : "padrao") as OrigemCidade,
     time,
+    nba,
   };
 });
 

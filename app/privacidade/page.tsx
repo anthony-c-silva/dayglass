@@ -35,8 +35,8 @@ export default function Privacidade() {
         Na primeira visita, a cidade é estimada pelo endereço de internet. A
         localização do aparelho só é lida se você clicar em Usar minha localização e
         permitir. Ela é arredondada para cerca de 1 km e enviada à BigDataCloud, que
-        devolve o nome da cidade, e à Open-Meteo, que devolve o clima. A cidade e o
-        time escolhidos ficam num cookie no seu navegador.
+        devolve o nome da cidade, e à Open-Meteo, que devolve o clima. A cidade e os
+        times escolhidos ficam num cookie no seu navegador.
       </p>
 
       <h2>Contato</h2>
