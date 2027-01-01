@@ -1,7 +1,9 @@
 import "server-only";
 import { cache } from "react";
-import { auth, calendar } from "@googleapis/calendar";
-import { dataISO, somarDias } from "./tempo";
+import { calendar } from "@googleapis/calendar";
+import { lerPreferencias } from "./preferencias";
+import { clienteGoogle, lerSessao, loginDisponivel } from "./sessao";
+import { dataISO, inicioDoDia, somarDias } from "./tempo";
 
 export type Compromisso = {
   id: string;
@@ -15,47 +17,56 @@ export type Compromisso = {
 export type Agenda =
   | { estado: "ok"; itens: Compromisso[] }
   | { estado: "sem-config" }
+  | { estado: "sem-login" }
+  | { estado: "expirou" }
   | { estado: "erro" };
 
+/** O Google responde invalid_grant quando a autorização venceu ou foi retirada. */
+function autorizacaoAcabou(erro: unknown) {
+  const resposta = (erro as { response?: { data?: { error?: unknown } } })?.response;
+  return resposta?.data?.error === "invalid_grant";
+}
+
+/** Compromissos de hoje da pessoa que está logada, e só dela. */
 export const buscarAgenda = cache(async (): Promise<Agenda> => {
-  const {
-    GOOGLE_CLIENT_EMAIL: email,
-    GOOGLE_PRIVATE_KEY: chave,
-    GOOGLE_CALENDAR_ID: calendarId,
-  } = process.env;
-  if (!email || !chave || !calendarId) return { estado: "sem-config" };
+  if (!loginDisponivel()) return { estado: "sem-config" };
+  const sessao = await lerSessao();
+  if (!sessao) return { estado: "sem-login" };
+
+  const { fuso } = (await lerPreferencias()).cidade;
+  const hoje = dataISO(new Date(), fuso);
+  const google = clienteGoogle();
+  google.setCredentials({ refresh_token: sessao.refresh });
 
   try {
-    const cliente = calendar({
-      version: "v3",
-      auth: new auth.JWT({
-        email,
-        key: chave.replace(/\\n/g, "\n"),
-        scopes: ["https://www.googleapis.com/auth/calendar.readonly"],
-      }),
-    });
-    const hoje = dataISO(new Date());
-    const { data } = await cliente.events.list(
+    const { data } = await calendar({ version: "v3", auth: google }).events.list(
       {
-        calendarId,
-        timeMin: `${hoje}T00:00:00-03:00`,
-        timeMax: `${somarDias(hoje, 1)}T00:00:00-03:00`,
+        calendarId: "primary",
+        timeMin: inicioDoDia(hoje, fuso).toISOString(),
+        timeMax: inicioDoDia(somarDias(hoje, 1), fuso).toISOString(),
         singleEvents: true, // expande os recorrentes
         orderBy: "startTime",
       },
       { timeout: 10_000 },
     );
-    const itens = (data.items ?? []).map((e, i) => ({
-      id: e.id ?? String(i),
-      titulo: e.summary ?? "Sem título",
-      local: e.location ?? null,
-      diaInteiro: !e.start?.dateTime,
-      inicio: e.start?.dateTime ?? e.start?.date ?? "",
-      fim: e.end?.dateTime ?? e.end?.date ?? "",
-    }));
+    const itens = (data.items ?? [])
+      .filter(
+        (e) =>
+          e.eventType !== "workingLocation" &&
+          !e.attendees?.some((a) => a.self && a.responseStatus === "declined"),
+      )
+      .map((e, i) => ({
+        id: e.id ?? String(i),
+        titulo: e.summary ?? "Sem título",
+        local: e.location ?? null,
+        diaInteiro: !e.start?.dateTime,
+        inicio: e.start?.dateTime ?? e.start?.date ?? "",
+        fim: e.end?.dateTime ?? e.end?.date ?? "",
+      }));
     return { estado: "ok", itens };
   } catch (erro) {
-    console.error("[agenda]", erro instanceof Error ? erro.message : erro);
+    if (autorizacaoAcabou(erro)) return { estado: "expirou" };
+    console.error("[agenda]", erro instanceof Error ? erro.message : "falhou");
     return { estado: "erro" };
   }
 });

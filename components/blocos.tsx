@@ -2,9 +2,10 @@ import Image from "next/image";
 import { buscarAgenda, type Compromisso } from "@/lib/agenda";
 import { buscarClima } from "@/lib/clima";
 import { buscarCotacoes } from "@/lib/cotacoes";
-import { buscarGremio, buscarNba, type Jogo, type Time } from "@/lib/espn";
+import { buscarJogosDoTime, buscarNba, type Jogo, type Time } from "@/lib/espn";
 import { buscarFeriados } from "@/lib/feriados";
 import { tentar } from "@/lib/http";
+import type { Cidade, TimeEscolhido } from "@/lib/preferencias";
 import { dataCurta, dataISO, diaSemana, hora, minutosDoDia } from "@/lib/tempo";
 import { Calendario } from "./Calendario";
 import { Lista } from "./Lista";
@@ -20,9 +21,20 @@ function ForaDoAr({ oque }: { oque: string }) {
 
 /* Hoje */
 
-export async function ReguaDoDia({ agora }: { agora: string }) {
-  const hoje = dataISO(new Date(agora));
-  const [agenda, gremio] = await Promise.all([buscarAgenda(), buscarGremio()]);
+export async function ReguaDoDia({
+  agora,
+  fuso,
+  time,
+}: {
+  agora: string;
+  fuso: string;
+  time: TimeEscolhido | undefined;
+}) {
+  const hoje = dataISO(new Date(agora), fuso);
+  const [agenda, futebol] = await Promise.all([
+    buscarAgenda(),
+    time ? buscarJogosDoTime(time.id, fuso) : null,
+  ]);
 
   const compromissos: Marca[] =
     agenda.estado === "ok"
@@ -33,17 +45,17 @@ export async function ReguaDoDia({ agora }: { agora: string }) {
             return {
               id: c.id,
               tipo: "compromisso",
-              titulo: `${hora(de)} ${c.titulo}`,
+              titulo: `${hora(de, fuso)} ${c.titulo}`,
               // Evento que começou ontem ou termina amanhã é cortado no dia
-              de: dataISO(de) < hoje ? 0 : minutosDoDia(de),
-              ate: dataISO(ate) > hoje ? 1440 : minutosDoDia(ate),
+              de: dataISO(de, fuso) < hoje ? 0 : minutosDoDia(de, fuso),
+              ate: dataISO(ate, fuso) > hoje ? 1440 : minutosDoDia(ate, fuso),
             };
           })
       : [];
-  const jogos: Marca[] = (gremio?.hoje ?? [])
-    .filter((j) => j.horaDefinida && dataISO(new Date(j.inicio)) === hoje)
+  const jogos: Marca[] = (futebol?.hoje ?? [])
+    .filter((j) => j.horaDefinida && dataISO(new Date(j.inicio), fuso) === hoje)
     .map((j) => {
-      const de = minutosDoDia(new Date(j.inicio));
+      const de = minutosDoDia(new Date(j.inicio), fuso);
       return {
         id: j.id,
         tipo: "jogo",
@@ -53,13 +65,13 @@ export async function ReguaDoDia({ agora }: { agora: string }) {
       };
     });
 
-  return <Regua agora={agora} marcas={[...compromissos, ...jogos]} />;
+  return <Regua agora={agora} fuso={fuso} marcas={[...compromissos, ...jogos]} />;
 }
 
 /* Clima */
 
-export async function Clima() {
-  const c = await tentar(buscarClima());
+export async function Clima({ cidade }: { cidade: Cidade }) {
+  const c = await tentar(buscarClima(cidade));
   if (!c) return <ForaDoAr oque="Clima" />;
   const [hoje, ...proximos] = c.dias;
 
@@ -83,7 +95,7 @@ export async function Clima() {
       <ul className="previsao">
         {proximos.map((d) => (
           <li key={d.data}>
-            <span className="suave">{diaSemana(new Date(`${d.data}T12:00:00-03:00`))}</span>
+            <span className="suave">{diaSemana(new Date(`${d.data}T12:00:00Z`), "UTC")}</span>
             <span className="descricao">{d.descricao}</span>
             <span className="num suave chuva">{d.chuva}%</span>
             <span className="num">
@@ -106,25 +118,44 @@ function momento(c: Compromisso, agora: number) {
   return "";
 }
 
-export async function Agenda() {
+const RECADO_LOGIN: Record<string, string> = {
+  erro: "Não deu para entrar. Tente de novo.",
+  negado: "A entrada foi cancelada. A agenda só aparece com a sua permissão.",
+  "sem-permissao":
+    "Faltou a permissão da agenda. Entre de novo e deixe a opção marcada na tela do Google.",
+};
+
+function EntrarComGoogle({ aviso, texto }: { aviso?: string; texto: string }) {
+  return (
+    <div className="convite">
+      <p className={aviso ? "aviso" : "suave"}>{aviso ?? texto}</p>
+      {/* <a> e não <Link>: o Link buscaria este endereço antes do clique */}
+      <a className="botao" href="/api/auth/entrar">
+        Entrar com Google
+      </a>
+    </div>
+  );
+}
+
+export async function Agenda({ fuso, login }: { fuso: string; login?: string }) {
   const agenda = await buscarAgenda();
 
   if (agenda.estado === "sem-config") {
+    return <p className="suave">O login com Google ainda não foi ligado neste site.</p>;
+  }
+  if (agenda.estado === "sem-login") {
     return (
-      <p className="aviso">
-        Falta conectar a sua Google Agenda. O passo a passo está no README.md, em
-        “Conectar a Google Agenda”.
-      </p>
+      <EntrarComGoogle
+        aviso={login && RECADO_LOGIN[login]}
+        texto="Veja aqui os seus compromissos. O Dayglass só lê a agenda e não guarda os compromissos."
+      />
     );
   }
-  if (agenda.estado === "erro") {
-    return (
-      <p className="aviso">
-        O Google não liberou a agenda. Confira se ela foi compartilhada com a
-        conta de serviço e se o ID está certo no .env.local.
-      </p>
-    );
+  if (agenda.estado === "expirou") {
+    return <EntrarComGoogle texto="O acesso à sua agenda venceu. Entre de novo." />;
   }
+  if (agenda.estado === "erro") return <ForaDoAr oque="Google Agenda" />;
+
   if (agenda.itens.length === 0) {
     return <p className="suave">Nenhum compromisso hoje.</p>;
   }
@@ -139,13 +170,13 @@ export async function Agenda() {
       {itens.map((c) => (
         <li key={c.id} className={momento(c, agora)}>
           <span className="quando">
-            {c.diaInteiro ? "dia todo" : hora(new Date(c.inicio))}
+            {c.diaInteiro ? "dia todo" : hora(new Date(c.inicio), fuso)}
           </span>
           <span>
             {c.titulo}
             {!c.diaInteiro && (
               <span className="suave detalhe">
-                até {hora(new Date(c.fim))}
+                até {hora(new Date(c.fim), fuso)}
                 {c.local && `, ${c.local}`}
               </span>
             )}
@@ -158,10 +189,10 @@ export async function Agenda() {
 
 /* Calendário */
 
-export async function CalendarioFeriados() {
-  const hoje = dataISO(new Date());
+export async function CalendarioFeriados({ cidade }: { cidade: Cidade }) {
+  const hoje = dataISO(new Date(), cidade.fuso);
   const ano = Number(hoje.slice(0, 4));
-  const feriados = await tentar(buscarFeriados([ano, ano + 1]));
+  const feriados = await tentar(buscarFeriados([ano - 1, ano, ano + 1], cidade.uf));
   return <Calendario hoje={hoje} feriados={feriados} />;
 }
 
@@ -219,14 +250,14 @@ function LinhaTime({ time }: { time: Time }) {
   );
 }
 
-function horario(j: Jogo) {
-  return j.horaDefinida ? hora(new Date(j.inicio)) : "a definir";
+function horario(j: Jogo, fuso: string) {
+  return j.horaDefinida ? hora(new Date(j.inicio), fuso) : "a definir";
 }
 
-function DestaqueGremio({ jogo: j, hoje }: { jogo: Jogo; hoje: boolean }) {
+function Destaque({ jogo: j, hoje, fuso }: { jogo: Jogo; hoje: boolean; fuso: string }) {
   let legenda = hoje
-    ? `Hoje, ${horario(j)}`
-    : `${dataCurta(new Date(j.inicio))}, ${j.horaDefinida ? horario(j) : "horário a definir"}`;
+    ? `Hoje, ${horario(j, fuso)}`
+    : `${dataCurta(new Date(j.inicio), fuso)}, ${j.horaDefinida ? horario(j, fuso) : "horário a definir"}`;
   if (j.situacao !== "normal") legenda = `Jogo ${j.situacao}`;
   else if (j.estado === "in") legenda = `Ao vivo, ${j.relogio}`;
   else if (j.estado === "post") legenda = "Encerrado";
@@ -244,8 +275,8 @@ function DestaqueGremio({ jogo: j, hoje }: { jogo: Jogo; hoje: boolean }) {
   );
 }
 
-export async function Gremio() {
-  const g = await buscarGremio();
+export async function Futebol({ time, fuso }: { time: TimeEscolhido; fuso: string }) {
+  const g = await buscarJogosDoTime(time.id, fuso);
   if (!g) return <ForaDoAr oque="Jogos" />;
 
   const destaques = g.hoje.length > 0 ? g.hoje : g.proximos.slice(0, 1);
@@ -254,7 +285,7 @@ export async function Gremio() {
   return (
     <>
       {destaques.map((j) => (
-        <DestaqueGremio key={j.id} jogo={j} hoje={g.hoje.length > 0} />
+        <Destaque key={j.id} jogo={j} hoje={g.hoje.length > 0} fuso={fuso} />
       ))}
       {destaques.length === 0 && <p className="suave">Nenhum jogo marcado.</p>}
 
@@ -262,12 +293,12 @@ export async function Gremio() {
         <ul className="seguintes">
           {seguintes.map((j) => (
             <li key={j.id}>
-              <span className="suave">{dataCurta(new Date(j.inicio))}</span>
+              <span className="suave">{dataCurta(new Date(j.inicio), fuso)}</span>
               <span className="confronto">
                 {j.casa.nome} x {j.fora.nome}
               </span>
               <span className="suave detalhe">
-                {j.horaDefinida && `${horario(j)}, `}
+                {j.horaDefinida && `${horario(j, fuso)}, `}
                 {j.competicao}
               </span>
             </li>
@@ -289,13 +320,13 @@ export async function Gremio() {
         </p>
       )}
       {g.incompleto && (
-        <p className="aviso">Uma das competições não respondeu; pode faltar jogo.</p>
+        <p className="aviso">Parte da ESPN não respondeu; pode faltar jogo.</p>
       )}
     </>
   );
 }
 
-function situacaoNba(j: Jogo) {
+function situacaoNba(j: Jogo, fuso: string) {
   if (j.situacao === "cancelado") return "canc.";
   if (j.situacao === "adiado") return "adiado";
   if (j.estado === "post") return "fim";
@@ -309,10 +340,10 @@ function situacaoNba(j: Jogo) {
     );
   }
   if (!j.horaDefinida) return "a def.";
-  return horario(j);
+  return horario(j, fuso);
 }
 
-export async function Nba() {
+export async function Nba({ fuso }: { fuso: string }) {
   const jogos = await tentar(buscarNba());
   if (!jogos) return <ForaDoAr oque="Jogos" />;
   if (jogos.length === 0) return <p className="suave">Nenhum jogo hoje.</p>;
@@ -322,7 +353,7 @@ export async function Nba() {
       {jogos.map((j) => (
         <li key={j.id} className={j.estado === "post" ? "passou" : undefined}>
           <span className={j.estado === "in" ? "quando ao-vivo" : "quando"}>
-            {situacaoNba(j)}
+            {situacaoNba(j, fuso)}
           </span>
           <LinhaTime time={j.casa} />
           <LinhaTime time={j.fora} />

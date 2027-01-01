@@ -14,9 +14,9 @@ export function Calendario({
   feriados: Feriado[] | null;
 }) {
   const [anoHoje, mesHoje] = hoje.split("-").map(Number);
-  // Meses contados a partir do atual; vai até dezembro do ano que vem
+  // Meses contados a partir do atual; vai do ano passado ao ano que vem
   const [desvio, setDesvio] = useState(0);
-  const minimo = 1 - mesHoje;
+  const minimo = -11 - mesHoje;
   const maximo = 24 - mesHoje;
 
   const primeiro = new Date(Date.UTC(anoHoje, mesHoje - 1 + desvio, 1));
@@ -31,7 +31,7 @@ export function Calendario({
 
   const doMes = (feriados ?? []).filter((f) => f.data.startsWith(prefixo));
   const nomes = new Map(doMes.map((f) => [f.data, f.nome]));
-  const proximo = feriados?.find((f) => f.data >= hoje);
+  const proximo = feriados?.find((f) => f.data > hoje);
 
   return (
     <>
@@ -92,7 +92,7 @@ export function Calendario({
         })}
       </div>
 
-      <div className={`feriados${desvio === 0 ? " mes-atual" : ""}`}>
+      <div className={`feriados${desvio !== 0 ? "" : nomes.has(hoje) ? " feriado-hoje" : " mes-atual"}`}>
         {feriados === null ? (
           <p className="aviso">Feriados fora do ar. Nova tentativa em 1 minuto.</p>
         ) : (

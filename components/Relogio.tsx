@@ -1,12 +1,12 @@
 "use client";
 
-import { FUSO, hora } from "@/lib/tempo";
+import { hora } from "@/lib/tempo";
 import { useAgora } from "./useAgora";
 
-export function Relogio({ agora: inicial }: { agora: string }) {
+export function Relogio({ agora: inicial, fuso }: { agora: string; fuso: string }) {
   const agora = useAgora(inicial, 1000);
   const data = agora.toLocaleDateString("pt-BR", {
-    timeZone: FUSO,
+    timeZone: fuso,
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -15,8 +15,8 @@ export function Relogio({ agora: inicial }: { agora: string }) {
 
   return (
     <div className="relogio">
-      <time className="hora" dateTime={hora(agora)}>
-        {hora(agora)}
+      <time className="hora" dateTime={hora(agora, fuso)}>
+        {hora(agora, fuso)}
         <span className="segundos">
           {String(agora.getSeconds()).padStart(2, "0")}
         </span>

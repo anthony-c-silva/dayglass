@@ -1,8 +1,5 @@
 import { getJson } from "./http";
-
-// Santa Maria (RS)
-const LAT = -29.68;
-const LON = -53.81;
+import type { Cidade } from "./preferencias";
 
 type Resposta = {
   current: {
@@ -43,12 +40,12 @@ function descricaoDoDia(codigo: number, chuva: number) {
   return codigo > 48 && chuva < 20 ? "nublado" : descricao(codigo);
 }
 
-export async function buscarClima() {
+export async function buscarClima({ lat, lon, fuso }: Cidade) {
   const url =
-    `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}` +
+    `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
     "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code" +
     "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
-    "&timezone=America%2FSao_Paulo&forecast_days=4";
+    `&timezone=${encodeURIComponent(fuso)}&forecast_days=4`;
   const { current, daily } = await getJson<Resposta>(url, 900);
 
   return {

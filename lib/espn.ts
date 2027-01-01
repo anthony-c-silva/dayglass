@@ -4,14 +4,24 @@ import { dataISO } from "./tempo";
 
 // API não oficial da ESPN: sem chave, mas pode mudar sem aviso.
 const BASE = "https://site.api.espn.com/apis/site/v2/sports";
-const GREMIO = "6273";
 
-const COMPETICOES = [
-  { slug: "bra.1", nome: "Brasileirão" },
-  { slug: "bra.copa_do_brazil", nome: "Copa do Brasil" },
-  { slug: "bra.camp.gaucho", nome: "Gauchão" },
-  { slug: "conmebol.libertadores", nome: "Libertadores" },
-];
+// A ESPN dá os nomes em inglês ("Brazilian Serie A")
+const COMPETICOES: Record<string, string> = {
+  "bra.1": "Brasileirão",
+  "bra.2": "Série B",
+  "bra.copa_do_brazil": "Copa do Brasil",
+  "bra.supercopa_do_brazil": "Supercopa do Brasil",
+  "bra.copa_do_nordeste": "Copa do Nordeste",
+  "bra.camp.gaucho": "Gauchão",
+  "bra.camp.carioca": "Carioca",
+  "bra.camp.paulista": "Paulistão",
+  "bra.camp.mineiro": "Mineiro",
+  "conmebol.libertadores": "Libertadores",
+  "conmebol.sudamericana": "Sul-Americana",
+  "conmebol.recopa": "Recopa",
+  "fifa.cwc": "Mundial de Clubes",
+  "club.friendly": "Amistoso",
+};
 
 type Competidor = {
   homeAway: "home" | "away";
@@ -36,6 +46,7 @@ type Evento = {
   date: string;
   timeValid?: boolean;
   status?: Status;
+  league?: { slug?: string; name?: string };
   competitions: {
     timeValid?: boolean;
     status?: Status;
@@ -108,47 +119,89 @@ function paraJogo(e: Evento, competicao: string): Jogo | null {
 const cronologico = (a: Jogo, b: Jogo) =>
   Date.parse(a.inicio) - Date.parse(b.inicio);
 
-export const buscarGremio = cache(async () => {
-  const hoje = dataISO(new Date());
-  const partes = await Promise.all(
-    COMPETICOES.flatMap(({ slug, nome }) => {
-      const time = `${BASE}/soccer/${slug}/teams/${GREMIO}/schedule`;
-      const placar = `${BASE}/soccer/${slug}/scoreboard?dates=${hoje.replaceAll("-", "")}`;
-      // O placar do dia vem por último: é o mais fresco e vence os repetidos
-      return [
-        { url: time, cache: 3600 },
-        { url: `${time}?fixture=true`, cache: 3600 },
-        { url: placar, cache: 60 },
-      ].map(async (f, ordem) => {
-        const r = await tentar(getJson<Resposta>(f.url, f.cache));
-        return r && { ordem, jogos: (r.events ?? []).map((e) => paraJogo(e, nome)) };
-      });
-    }),
-  );
-  const validas = partes.filter((p) => p !== null);
-  if (validas.length === 0) return null;
+const nomeDaLiga = (slug: string, original?: string) =>
+  COMPETICOES[slug] ?? original?.replace(/^Brazilian /, "") ?? "";
+
+/** Jogos de um time em todas as competições. `id` já chega validado. */
+export const buscarJogosDoTime = cache(async (id: string, fuso: string) => {
+  const hoje = dataISO(new Date(), fuso);
+  const calendario = `${BASE}/soccer/all/teams/${id}/schedule`;
+  const listas = await Promise.all([
+    tentar(getJson<Resposta>(calendario, 3600)), // disputados
+    tentar(getJson<Resposta>(`${calendario}?fixture=true`, 3600)), // marcados
+  ]);
+  if (listas.every((l) => l === null)) return null;
 
   const porId = new Map<string, Jogo>();
-  for (const { jogos } of validas.sort((a, b) => a.ordem - b.ordem)) {
-    for (const j of jogos) {
-      if (j && (j.casa.id === GREMIO || j.fora.id === GREMIO)) porId.set(j.id, j);
+  const ligas = new Map<string, string>();
+  for (const e of listas.flatMap((l) => l?.events ?? [])) {
+    const slug = e.league?.slug ?? "";
+    const nome = nomeDaLiga(slug, e.league?.name);
+    if (/^[a-z0-9._]+$/.test(slug)) ligas.set(slug, nome);
+    const jogo = paraJogo(e, nome);
+    if (jogo) porId.set(jogo.id, jogo);
+  }
+
+  // O calendário atualiza de hora em hora; o placar do dia, a cada minuto.
+  // Vem por último porque é o mais fresco e vence os repetidos.
+  const placares = await Promise.all(
+    [...ligas].map(async ([slug, nome]) => {
+      const r = await tentar(
+        getJson<Resposta>(
+          `${BASE}/soccer/${slug}/scoreboard?dates=${hoje.replaceAll("-", "")}`,
+          60,
+        ),
+      );
+      return (r?.events ?? []).map((e) => paraJogo(e, nome));
+    }),
+  );
+  for (const jogo of placares.flat()) {
+    if (jogo && (jogo.casa.id === id || jogo.fora.id === id)) {
+      porId.set(jogo.id, jogo);
     }
   }
-  const todos = [...porId.values()].sort(cronologico);
-  const deHoje = (j: Jogo) => dataISO(new Date(j.inicio)) === hoje;
 
+  const todos = [...porId.values()].sort(cronologico);
+  const dia = (j: Jogo) => dataISO(new Date(j.inicio), fuso);
   return {
-    hoje: todos.filter((j) => deHoje(j) || j.estado === "in"),
-    proximos: todos.filter(
-      (j) => j.estado === "pre" && dataISO(new Date(j.inicio)) > hoje,
-    ),
+    hoje: todos.filter((j) => dia(j) === hoje || j.estado === "in"),
+    proximos: todos.filter((j) => j.estado === "pre" && dia(j) > hoje),
     ultimo:
       todos.findLast(
-        (j) => j.estado === "post" && j.situacao === "normal" && !deHoje(j),
+        (j) => j.estado === "post" && j.situacao === "normal" && dia(j) !== hoje,
       ) ?? null,
-    incompleto: validas.length < partes.length,
+    incompleto: listas.includes(null),
   };
 });
+
+type RespostaTimes = {
+  sports?: {
+    leagues?: { teams?: { team: { id: string; displayName: string } }[] }[];
+  }[];
+};
+export type OpcaoTime = { id: string; nome: string; divisao: string };
+
+/** Times das Séries A e B, para a pessoa escolher o dela. */
+export async function buscarTimes(): Promise<OpcaoTime[]> {
+  const divisoes = [
+    { slug: "bra.1", divisao: "Série A" },
+    { slug: "bra.2", divisao: "Série B" },
+  ];
+  const listas = await Promise.all(
+    divisoes.map(async ({ slug, divisao }) => {
+      const r = await tentar(
+        getJson<RespostaTimes>(`${BASE}/soccer/${slug}/teams`, 86_400),
+      );
+      const times = r?.sports?.[0]?.leagues?.[0]?.teams ?? [];
+      return times.map(({ team }) => ({
+        id: team.id,
+        nome: team.displayName,
+        divisao,
+      }));
+    }),
+  );
+  return listas.flat().sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+}
 
 export async function buscarNba() {
   // A rodada segue o dia de Nova York; assim os jogos que passam

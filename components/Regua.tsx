@@ -14,8 +14,16 @@ export type Marca = {
 const pct = (min: number) => `${(min / 1440) * 100}%`;
 
 /** O dia inteiro numa linha: o que já passou, o agora e o que falta. */
-export function Regua({ agora: inicial, marcas }: { agora: string; marcas: Marca[] }) {
-  const agora = minutosDoDia(useAgora(inicial, 10_000));
+export function Regua({
+  agora: inicial,
+  fuso,
+  marcas,
+}: {
+  agora: string;
+  fuso: string;
+  marcas: Marca[];
+}) {
+  const agora = minutosDoDia(useAgora(inicial, 10_000), fuso);
 
   return (
     <div className="regua" aria-hidden="true">

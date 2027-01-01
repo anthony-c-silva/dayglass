@@ -1,8 +1,10 @@
 # Dayglass
 
-O dia inteiro numa tela só, sem rolagem: relógio, clima, Google Agenda, feriados, cotações, jogos do Grêmio e NBA. Os blocos são de vidro, sobre um céu que muda de cor com a hora.
+O dia inteiro numa tela só, sem rolagem: relógio, clima, Google Agenda, feriados, cotações, futebol e NBA. Os blocos são de vidro, sobre um céu que muda de cor com a hora.
 
-Feito com Next.js, React e TypeScript, sem biblioteca de interface: a grade se adapta do celular à TV 4K só com CSS.
+Cada pessoa entra com a própria conta Google, escolhe a cidade e o time do coração, e o painel se ajusta: clima, fuso horário, feriado estadual e jogos.
+
+Feito com Next.js, React e TypeScript, sem biblioteca de interface e sem banco de dados.
 
 ## Rodar
 
@@ -13,34 +15,46 @@ npm install
 npm run dev
 ```
 
-Abra http://localhost:3000. Só a agenda precisa de configuração; o resto funciona sem chave.
+Abra http://localhost:3000. Só o login com Google precisa de configuração; o resto funciona sem chave.
 
-## Conectar a Google Agenda
+## Ligar o login com Google
 
 1. No [Google Cloud Console](https://console.cloud.google.com), crie um projeto e ative a **Google Calendar API**.
-2. Em **IAM e administrador > Contas de serviço**, crie uma conta e gere uma chave JSON.
-3. No Google Agenda, abra as configurações da sua agenda e compartilhe com o e-mail da conta de serviço (`...@...iam.gserviceaccount.com`), com permissão de ver todos os detalhes.
-4. Copie `.env.example` para `.env.local` e preencha:
+2. Em **Google Auth Platform**, preencha o nome do app e o seu e-mail, e escolha o público **Externo**. Como página inicial use `https://SEU-SITE`, e como política de privacidade, `https://SEU-SITE/privacidade`.
+3. Em **Acesso a dados**, adicione os escopos `openid`, `email` e `https://www.googleapis.com/auth/calendar.events.readonly`.
+4. Em **Clientes**, crie um cliente do tipo **Aplicativo da Web** com estes URIs de redirecionamento autorizados:
 
 ```
-GOOGLE_CLIENT_EMAIL=valor de client_email no JSON
-GOOGLE_PRIVATE_KEY="valor de private_key no JSON, com os \n"
-GOOGLE_CALENDAR_ID=seu Gmail
+http://localhost:3000/api/auth/retorno
+https://SEU-SITE/api/auth/retorno
 ```
 
-5. Reinicie o `npm run dev`.
+5. Copie `.env.example` para `.env.local` e preencha. Na Vercel, ponha as mesmas três variáveis em **Settings > Environment Variables** e publique de novo.
+6. Em **Público-alvo**, clique em **Publicar app**. No status "Testing", só entra quem está na lista de testes, e o acesso vence a cada 7 dias.
 
-O `.env.local` e o JSON da chave não devem ir para o Git. O `.gitignore` já cobre o `.env.local`; guarde o JSON fora desta pasta.
+Sem a verificação do Google, o app aceita até 100 pessoas, e cada uma passa por um aviso de "app não verificado". O login não funciona nos endereços de preview da Vercel, porque eles não estão na lista de redirecionamento.
+
+## Como a agenda fica protegida
+
+- O acesso é só de leitura, e só os compromissos de hoje da agenda principal são lidos.
+- A autorização fica num cookie criptografado (AES-256-GCM), que o JavaScript da página não lê. O servidor não guarda nada.
+- A ida ao Google usa `state` e PKCE, e a volta vale uma vez só.
+- "Sair" apaga o cookie e retira o acesso na conta Google.
+- Trocar o `SESSION_SECRET` desconecta todo mundo.
+
+O código está em `lib/sessao.ts`, `lib/agenda.ts` e `app/api/auth`.
 
 ## De onde vêm os dados
 
 | Bloco | Fonte | Atualiza a cada |
 |---|---|---|
-| Clima | Open-Meteo | 15 min |
+| Clima e busca de cidade | Open-Meteo | 15 min |
+| Cidade pela localização | BigDataCloud, chamada do navegador | ao clicar |
+| Cidade na primeira visita | Cabeçalhos de IP da Vercel | cada visita |
 | Agenda | Google Calendar API | 1 min |
-| Feriados | BrasilAPI (nacionais) + 20 de setembro | 1 dia |
+| Feriados | BrasilAPI (nacionais) + tabela de estaduais | 1 dia |
 | Cotações | AwesomeAPI | 10 min |
-| Grêmio e NBA | ESPN | 1 min (placar do dia), 1 h (calendário do Grêmio) |
+| Futebol e NBA | ESPN | 1 min (placar do dia), 1 h (calendário do time) |
 
 A API da ESPN não é oficial: não pede chave, mas pode mudar sem aviso. Se mudar, só os blocos de jogos param, e o ajuste fica em `lib/espn.ts`.
 
@@ -52,12 +66,8 @@ Se houver mais compromissos ou jogos do que cabem, só aquela lista rola, por de
 
 ## Onde mexer
 
-- Cidade do clima: `lib/clima.ts`
+- Cidade padrão, usada fora da Vercel: `lib/preferencias.ts`
 - Moedas: `lib/cotacoes.ts`
-- Competições do Grêmio: `COMPETICOES` em `lib/espn.ts`
-- Feriados locais: `lib/feriados.ts`
+- Nomes das competições e divisões dos times: `lib/espn.ts`
+- Feriados estaduais: `lib/feriados.ts`
 - Cores, vidro, céu e grade: `app/globals.css`
-
-## Antes de publicar
-
-O painel não tem login. Publicado do jeito que está, qualquer pessoa com o endereço vê a sua agenda.
